@@ -261,21 +261,30 @@ func ParseRules(text, file string, startLine int) ([]Rule, []Finding) {
 				}
 			}
 		}
-		// rule sentence: first non-empty line before the next heading;
-		// "Rationale:" paragraphs are captured separately.
+		// rule sentence: the first paragraph (consecutive non-blank lines,
+		// joined with single spaces) before the next heading; "Rationale:"
+		// paragraphs are captured separately.
+		textLine := 0
+		inText := false
 		for j := i + 1; j < len(lines) && !strings.HasPrefix(lines[j], "## "); j++ {
 			l := strings.TrimSpace(lines[j])
 			if l == "" {
+				inText = false
 				continue
 			}
 			if rat, ok := strings.CutPrefix(l, "Rationale:"); ok {
 				r.Rationale = strings.TrimSpace(rat)
+				inText = false
 				continue
 			}
 			if r.Text == "" {
-				r.Text = l
-				fs = append(fs, LintSentence(l, file, startLine+j)...)
+				r.Text, textLine, inText = l, startLine+j, true
+			} else if inText {
+				r.Text += " " + l
 			}
+		}
+		if r.Text != "" {
+			fs = append(fs, LintSentence(r.Text, file, textLine)...)
 		}
 		if r.Text == "" {
 			fs = append(fs, Finding{Code: "E002", Severity: Error, File: file, Line: ln,

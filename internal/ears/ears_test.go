@@ -105,3 +105,38 @@ func TestStripFrontMatter(t *testing.T) {
 		t.Errorf("FrontMatter = %q", fm)
 	}
 }
+
+func TestParseRulesWrappedParagraph(t *testing.T) {
+	codes := func(fs []Finding) map[string]int {
+		m := map[string]int{}
+		for _, f := range fs {
+			m[f.Code]++
+		}
+		return m
+	}
+	// verifiable token on the continuation line: no W001, full text kept
+	body := "## X-001\nWHEN Execute is called twice, the dispatcher SHALL make\ngo:backend.TestX observe 2 Kernel lookups across 2 Execute calls.\n\nRationale: why.\n"
+	rules, fs := ParseRules(body, "spec.md", 10)
+	if codes(fs)["W001"] != 0 {
+		t.Errorf("wrapped rule: unexpected W001: %v", fs)
+	}
+	want := "WHEN Execute is called twice, the dispatcher SHALL make go:backend.TestX observe 2 Kernel lookups across 2 Execute calls."
+	if len(rules) != 1 || rules[0].Text != want || rules[0].Rationale != "why." {
+		t.Errorf("wrapped rule text/rationale: %+v", rules)
+	}
+	// unverifiable wrapped response still warns, at the paragraph's first line
+	_, fs = ParseRules("## X-002\nThe system SHALL behave\nwell.\n", "spec.md", 1)
+	if codes(fs)["W001"] != 1 {
+		t.Errorf("want W001: %v", fs)
+	}
+	for _, f := range fs {
+		if f.Line != 2 {
+			t.Errorf("finding line = %d, want 2: %v", f.Line, f)
+		}
+	}
+	// SHALL absent across lines
+	_, fs = ParseRules("## X-003\nThe system will do\nthings.\n", "spec.md", 1)
+	if codes(fs)["E001"] != 1 {
+		t.Errorf("want E001: %v", fs)
+	}
+}
