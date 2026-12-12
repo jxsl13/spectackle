@@ -385,3 +385,71 @@ func intentOf(t *testing.T, ws workspace.Root, id string) string {
 	t.Fatalf("no intent line for %s in:\n%s", id, raw)
 	return ""
 }
+
+// TestRunDoesNotAnchorRuleRetiredOnPrimary: a worktree edited and then
+// retired a rule that primary already dropped (leaving orphan anchor rows).
+// Replay must clear those rows and leave spec.md byte-identical.
+func TestRunDoesNotAnchorRuleRetiredOnPrimary(t *testing.T) {
+	main, base := mainRepo(t)
+	const sentence = "The system SHALL persist the snapshot to `disk.log`."
+	if err := drift.Save(main, []drift.Anchor{{Rule: "DRF-RET-001", Node: "go:pkg.A", File: "-", CHash: "-", RHash: "x"}}); err != nil {
+		t.Fatal(err)
+	}
+	specBefore, _ := os.ReadFile(main.Dir + "/" + workspace.Dot + "/spec.md") // may not exist yet
+
+	wtWS := workspace.Root{Dir: t.TempDir()}
+	if err := wtWS.EnsureScaffold(""); err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range []journal.Event{
+		{Ev: journal.EvRule, Op: "edit", Rule: "DRF-RET-001", Txt: sentence, Ap: []string{"go:pkg.A"}},
+		{Ev: journal.EvRule, Op: "retire", Rule: "DRF-RET-001", Txt: sentence},
+	} {
+		if err := journal.Append(wtWS, "", e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := Run(main, wtWS, "DRF-RET-001", base, openCoord(t, main), graph.NewMem()); err != nil {
+		t.Fatal(err)
+	}
+	anchors, err := drift.Load(main)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range anchors {
+		if a.Rule == "DRF-RET-001" {
+			t.Fatalf("anchor row for retired rule survived: %+v", a)
+		}
+	}
+	specAfter, _ := os.ReadFile(main.Dir + "/" + workspace.Dot + "/spec.md")
+	if string(specBefore) != string(specAfter) {
+		t.Fatalf("spec.md changed:\n%q\n%q", specBefore, specAfter)
+	}
+}
+
+// TestRunAddThenRetireLeavesNoAnchors: add+retire inside one replay.
+func TestRunAddThenRetireLeavesNoAnchors(t *testing.T) {
+	main, base := mainRepo(t)
+	const sentence = "The system SHALL persist the snapshot to `disk.log`."
+	wtWS := workspace.Root{Dir: t.TempDir()}
+	if err := wtWS.EnsureScaffold(""); err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range []journal.Event{
+		{Ev: journal.EvRule, Op: "add", Rule: "DRF-RET-002", Txt: sentence, Ap: []string{"go:pkg.A"}},
+		{Ev: journal.EvRule, Op: "retire", Rule: "DRF-RET-002", Txt: sentence},
+	} {
+		if err := journal.Append(wtWS, "", e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := Run(main, wtWS, "DRF-RET-002", base, openCoord(t, main), graph.NewMem()); err != nil {
+		t.Fatal(err)
+	}
+	anchors, _ := drift.Load(main)
+	for _, a := range anchors {
+		if a.Rule == "DRF-RET-002" {
+			t.Fatalf("anchor row survived add+retire: %+v", a)
+		}
+	}
+}

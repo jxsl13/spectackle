@@ -228,6 +228,9 @@ func ParseSections(text string) []Section {
 	return out
 }
 
+// ValidRuleID reports whether id matches the rule-ID grammar (PREFIX-SEG-042).
+func ValidRuleID(id string) bool { return reRuleID.MatchString(id) }
+
 // ParseRules extracts rules from spec-file markdown (front matter already
 // stripped by the caller, or absent). startLine is the 1-based line number of
 // the first line of text within the original file.
