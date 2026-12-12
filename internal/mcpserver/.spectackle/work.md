@@ -81,3 +81,38 @@ go build ./... && go vet ./... && go test ./... (whole suite must stay green; re
 
 Protocol
 Run as an implementer with SPECTACKLE_AGENT=<your implementer name>, driving the server headlessly (bin/spectackle call -root <root> NAME JSON; build with make build). 1) work op=start item=<this task> from the primary checkout; it returns a worktree root: edit, build and test ONLY there. 2) lease op=claim item=<this task> paths=<Lease paths below>; on conflict stop and report. 3) Implement, add the tests, run Verification until green. 4) Commit in the worktree with subject "spectackle <short task id>: <summary>". 5) work op=submit item=<this task>. 6) lease op=release. Never move items, never edit .spectackle files by hand, never touch files outside Scope. Report the final commit SHA, test output summary and anything left undone.
+
+## T-01M9NV1F8AEZKV1VA336ET26ZJ decide op=ask accepts a multi-line question: first line is the title, the rest folds into context
+kind: task
+state: draft
+created: 2026-12-12
+parent: P-01M9NTXZ4SFWZSYRAC3M4ZBMNJ
+targets: go:mcpserver.Server.decideAsk
+
+Goal
+A question carrying newlines mints one healthy submitted ADR instead of a refusal; nothing is ever written when validation fails (issue 223).
+
+State on HEAD
+decideAsk (internal/mcpserver/decide.go:58) already validates with item.CheckHeader before lifecycle.Draft, so no orphan is created; the refusal reads title must be a single line, naming a field the caller never sent.
+
+Changes (internal/mcpserver/decide.go only)
+- Normalize CRLF to LF, trim. Split the question at the first newline: title = first line trimmed; rest = remaining lines with blank lines removed (a blank line ends the item header, see item.CheckHeader) and each line trimmed of trailing spaces. If the title is empty after trimming (question starts with a newline), use the first non-empty line.
+- Context = rest joined with newlines, then a newline, then in.Context if non-empty (keep the caller's context after the question detail). Validate with item.CheckHeader before Draft, as today.
+- Every refusal message about the question names question, not title (map the CheckHeader error).
+- Use the title (not the raw question) in the elicitation Message and enum description, the Emit text and the need decision line; elicitation Message may carry the full question.
+- Update docs/tools.md decide section: multi-line questions accepted, first line becomes the title.
+
+Tests (internal/mcpserver/decide_test.go or wherever decideAsk tests live; grep decideAsk in *_test.go)
+- question with one newline -> ok need decision line, decide op=ls lists it, state submitted, title = first line, context contains line two.
+- question with blank line between lines -> accepted, context has no blank line.
+- question that is only whitespace/newlines -> refusal ! ARG E - ask requires question, nothing written (work.md unchanged).
+
+Scope boundaries
+Only internal/mcpserver/decide.go, its test file and docs/tools.md decide section.
+Lease paths: internal/mcpserver/decide.go, internal/mcpserver/decide_test.go, docs/tools.md#decide
+
+Verification
+go build ./... && go vet ./... && go test ./... (whole suite must stay green; report pre-existing flakes separately)
+
+Protocol
+Run as an implementer with SPECTACKLE_AGENT=<your implementer name>, driving the server headlessly (bin/spectackle call -root <root> NAME JSON; build with make build). 1) work op=start item=<this task> from the primary checkout; it returns a worktree root: edit, build and test ONLY there. 2) lease op=claim item=<this task> paths=<Lease paths below>; on conflict stop and report. 3) Implement, add the tests, run Verification until green. 4) Commit in the worktree with subject "spectackle <short task id>: <summary>". 5) work op=submit item=<this task>. 6) lease op=release. Never move items, never edit .spectackle files by hand, never touch files outside Scope. Report the final commit SHA, test output summary and anything left undone.
