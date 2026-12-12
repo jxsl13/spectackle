@@ -716,6 +716,7 @@ kind: task
 state: draft
 created: 2026-12-12
 parent: P-01M9NTXZ4SFWZSYRAC3M4ZBMNJ
+grilled: 2026-12-12 open=2
 targets: go:wt.git, go:main.verifyCmd, go:wt.InitTestRepo
 
 Goal
