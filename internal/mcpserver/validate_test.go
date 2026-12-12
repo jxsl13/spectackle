@@ -512,3 +512,130 @@ func TestAttributionFindsProductionCommitSubject(t *testing.T) {
 		t.Errorf("a full-ID subject is not matched by the short pattern %q", short)
 	}
 }
+
+func gitRun(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	cmd := exec.Command("git", args...)
+	cmd.Dir = dir
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %v: %v %s", args, err, out)
+	}
+	return string(out)
+}
+
+// A verdict's hash must be a function of the implementation diff only: the
+// git-show rendering (commit header, index lines, journal section) and the
+// plain git-diff rendering of the same change normalize equal.
+func TestNormalizeDiffShowEqualsDiff(t *testing.T) {
+	show := "commit abc1234\n\n" +
+		"diff --git a/f.go b/f.go\nindex 111..222 100644\n--- a/f.go\n+++ b/f.go\n@@ -1 +1,2 @@\n package f\n+func g() {}\n" +
+		"diff --git a/.spectackle/journal.ndjson b/.spectackle/journal.ndjson\nindex 333..444 100644\n--- a/.spectackle/journal.ndjson\n+++ b/.spectackle/journal.ndjson\n@@ -1 +1,2 @@\n x\n+y\n" +
+		"[diff truncated]"
+	plain := "diff --git a/f.go b/f.go\n--- a/f.go\n+++ b/f.go\n@@ -1 +1,2 @@\n package f\n+func g() {}\n"
+	if a, b := normalizeDiff(show), normalizeDiff(plain); a != b || a == "" {
+		t.Fatalf("normalized differ:\n%q\n%q", a, b)
+	}
+	if normalizeDiff("") != "" {
+		t.Fatal("empty diff must stay empty")
+	}
+	it := item.Item{ID: "T-1", Targets: []string{"f.go"}}
+	if validateHash(it, show) != validateHash(it, plain) {
+		t.Fatal("validateHash not stable across renderings")
+	}
+}
+
+// A journal-only commit citing the item after the verdict must not expire it.
+func TestValidateFreshThroughJournalCommit(t *testing.T) {
+	root := requireValidateRoot(t)
+	t.Setenv("SPECTACKLE_AGENT", "impl-a")
+	impl := connectRoot(t, root)
+	task := draftID(t, impl, map[string]any{
+		"kind": "task", "title": "fresh through journal", "targets": []string{"feature.go"}})
+	full := fullIDOf(t, root, task)
+	if err := os.WriteFile(filepath.Join(root, "feature.go"),
+		[]byte("package main\n\nfunc feature() {}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gitCommitAs(t, root, full, "implement")
+	callText(t, impl, "move", map[string]any{"id": task, "to": "done"})
+	t.Setenv("SPECTACKLE_AGENT", "val-b")
+	val := connectRoot(t, root)
+	callText(t, val, "validate", map[string]any{"id": task})
+	callText(t, val, "validate", map[string]any{"op": "verdict", "id": task, "pass": true})
+	if err := os.WriteFile(filepath.Join(root, ".spectackle", "extra-journal.ndjson"), []byte("{}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gitCommitAs(t, root, full, "journal only")
+	out := callText(t, impl, "move", map[string]any{"id": task, "to": "archived"})
+	if strings.Contains(out, "stale validation") || !strings.Contains(out, "archived") {
+		t.Fatalf("journal-only commit expired the verdict: %q", out)
+	}
+}
+
+// itemDiff in a linked worktree: plain commits on its branch, then only
+// uncommitted edits, then nothing.
+func TestItemDiffLinkedWorktree(t *testing.T) {
+	root := requireValidateRoot(t)
+	wtDir := filepath.Join(t.TempDir(), "wt")
+	gitRun(t, root, "worktree", "add", "-q", "-b", "feat", wtDir)
+	s, err := New(wtDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, src := s.itemDiff("T-01ZZZZZZZZZZZ")
+	if !strings.HasPrefix(src, "none (tried:") || !strings.Contains(src, "working tree") {
+		t.Fatalf("source = %q", src)
+	}
+	if err := os.WriteFile(filepath.Join(wtDir, "wip.go"), []byte("package main\n\nfunc wip() {}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gitRun(t, wtDir, "add", "wip.go")
+	d, src := s.itemDiff("T-01ZZZZZZZZZZZ")
+	if src != "working tree (uncommitted)" || !strings.Contains(d, "wip.go") {
+		t.Fatalf("working tree: src=%q diff=%q", src, d)
+	}
+	gitRun(t, wtDir, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "plain work")
+	d, src = s.itemDiff("T-01ZZZZZZZZZZZ")
+	if !strings.HasPrefix(src, "branch feat since merge-base ") || !strings.Contains(d, "wip.go") {
+		t.Fatalf("branch: src=%q diff=%q", src, d)
+	}
+	if err := os.WriteFile(filepath.Join(wtDir, "wip.go"), []byte("package main\n\nfunc wip2() {}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, src = s.itemDiff("T-01ZZZZZZZZZZZ")
+	if !strings.Contains(src, "branch feat") || !strings.Contains(src, "working tree (uncommitted)") {
+		t.Fatalf("combined: src=%q", src)
+	}
+}
+
+// Ranging over a positive integer constant cannot be empty.
+func TestVacuousRangeConstInt(t *testing.T) {
+	cases := []struct {
+		name, decl, rng string
+		flagged         bool
+	}{
+		{"literal", "", "100", false},
+		{"expr", "", "(2*50)", false},
+		{"shift", "", "1<<3", false},
+		{"const ident", "const n = 3\n", "n", false},
+		{"file const", "", "fileN", false},
+		{"zero", "", "0", true},
+		{"negative", "", "-1", true},
+		{"var", "k := 2\n", "k", true},
+		{"slice", "var s []int\n", "s", true},
+	}
+	for _, c := range cases {
+		src := "package x\n\nimport \"testing\"\n\nconst fileN = 4\n\nfunc TestR(t *testing.T) {\n" + c.decl +
+			"\tfor range " + c.rng + " {\n\t\tif false {\n\t\t\tt.Fatal(\"x\")\n\t\t}\n\t}\n}\n"
+		got := false
+		for _, l := range vacuousTestLines("r_test.go", []byte(src)) {
+			if strings.Contains(l, "emptiness guard") {
+				got = true
+			}
+		}
+		if got != c.flagged {
+			t.Errorf("%s: flagged=%v want %v", c.name, got, c.flagged)
+		}
+	}
+}

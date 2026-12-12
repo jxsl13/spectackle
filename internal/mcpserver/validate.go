@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"go/ast"
+	"go/constant"
 	"go/parser"
 	"go/token"
 	"os"
@@ -23,6 +24,7 @@ import (
 	"github.com/jxsl13/spectackle/internal/item"
 	"github.com/jxsl13/spectackle/internal/journal"
 	"github.com/jxsl13/spectackle/internal/lifecycle"
+	"github.com/jxsl13/spectackle/internal/wt"
 )
 
 // validate is the post-implementation judge's evidence and verdict
@@ -149,7 +151,113 @@ func (s *Server) itemDiff(id string) (diff, source string) {
 			return capBytes(b.String(), 400_000), fmt.Sprintf("%d commits citing the item", len(shas))
 		}
 	}
-	return "", "none"
+	return s.localDiff(git, citing, branch)
+}
+
+// localDiff is the last itemDiff tier: work that was never merged and never
+// cites the item — a linked worktree's plain commits and its uncommitted
+// edits (issue 281). Branch range and working tree combine when both
+// exist; the absence marker states every attempt.
+func (s *Server) localDiff(git func(...string) string, citing func(string) []string, mergeBranch string) (string, string) {
+	var b strings.Builder
+	var srcs []string
+	tried := "n/a"
+	cur := strings.TrimSpace(git("rev-parse", "--abbrev-ref", "HEAD"))
+	primary := ""
+	if main, _, err := wt.CommonRoot(s.ws.Dir); err == nil {
+		cmd := exec.Command("git", "rev-parse", "--abbrev-ref", "HEAD")
+		cmd.Dir = main
+		if out, err := cmd.Output(); err == nil {
+			primary = strings.TrimSpace(string(out))
+		}
+	}
+	if primary == "" || primary == "HEAD" {
+		primary = strings.TrimSpace(git("symbolic-ref", "--short", "refs/remotes/origin/HEAD"))
+	}
+	if cur != "" && cur != "HEAD" && primary != "" && primary != "HEAD" && cur != primary {
+		tried = cur + " vs " + primary
+		if base := strings.TrimSpace(git("merge-base", "HEAD", primary)); base != "" {
+			short := base
+			if len(short) > 8 {
+				short = short[:8]
+			}
+			tried = "branch " + cur + " since merge-base " + short
+			var shas []string
+			for _, l := range strings.Split(strings.TrimSpace(git("log", "--reverse", "--format=%H %s", base+"..HEAD")), "\n") {
+				h, subj, ok := strings.Cut(l, " ")
+				if !ok || strings.HasPrefix(subj, "spectackle(") {
+					continue
+				}
+				shas = append(shas, h)
+			}
+			for _, h := range shas {
+				b.WriteString(git("show", "--format=commit %h", h))
+				if b.Len() > 400_000 {
+					break
+				}
+			}
+			if b.Len() > 0 {
+				srcs = append(srcs, tried)
+			}
+		}
+	}
+	if wtd := stripSpectackle(git("diff", "HEAD")); wtd != "" {
+		b.WriteString(wtd)
+		srcs = append(srcs, "working tree (uncommitted)")
+	}
+	if len(srcs) > 0 {
+		return capBytes(b.String(), 400_000), strings.Join(srcs, " + ")
+	}
+	return "", fmt.Sprintf("none (tried: merge of %s, commits citing the item, branch range %s, working tree)", mergeBranch, tried)
+}
+
+// stripSpectackle drops the file sections of server-owned .spectackle
+// records from a unified diff: they are lifecycle metadata, never the
+// implementation under judgment.
+func stripSpectackle(diff string) string {
+	if !strings.Contains(diff, ".spectackle/") {
+		return diff
+	}
+	var b strings.Builder
+	skip := false
+	for _, l := range strings.SplitAfter(diff, "\n") {
+		if strings.HasPrefix(l, "diff --git ") {
+			skip = strings.Contains(l, " a/.spectackle/") || strings.Contains(l, "/.spectackle/")
+		}
+		if !skip {
+			b.WriteString(l)
+		}
+	}
+	return b.String()
+}
+
+// normalizeDiff reduces a diff to its comparable substance so a verdict
+// stays fresh through its own journal commit and submit: .spectackle
+// sections, commit/index headers and the truncation marker are dropped
+// (issues 283, 277). Sections of the same file from several commits stay
+// in order.
+func normalizeDiff(diff string) string {
+	if diff == "" {
+		return ""
+	}
+	var b strings.Builder
+	in := false
+	for _, l := range strings.Split(stripSpectackle(diff), "\n") {
+		switch {
+		case strings.HasPrefix(l, "diff --git "):
+			in = true
+		case strings.HasPrefix(l, "commit "), l == "[diff truncated]":
+			in = false
+			continue
+		case l == "", strings.HasPrefix(l, "index "):
+			continue
+		}
+		if in {
+			b.WriteString(l)
+			b.WriteByte('\n')
+		}
+	}
+	return b.String()
 }
 
 func capBytes(s string, n int) string {
@@ -174,7 +282,7 @@ func diffHash(diff string) string {
 // bound (cross-verification of T-01KYD9J).
 func validateHash(it item.Item, diff string) string {
 	h := sha256.New()
-	h.Write([]byte(diffHash(diff)))
+	h.Write([]byte(diffHash(normalizeDiff(diff))))
 	for _, t := range it.Targets {
 		h.Write([]byte{0})
 		h.Write([]byte(t))
@@ -294,6 +402,7 @@ func diffFiles(diff string) (files []string, adds, dels map[string]int) {
 // veto, but not waivable by a bare pass either.
 func (s *Server) validateComputed(it item.Item, diff string) []string {
 	var out []string
+	diff = stripSpectackle(diff)
 	files, _, _ := diffFiles(diff)
 	changed := map[string]bool{}
 	prodChanged, testChanged := 0, 0
@@ -643,11 +752,23 @@ func vacuousTestLines(path string, src []byte) []string {
 		return c
 	}
 	var out []string
+	fileConsts := map[string]constant.Value{}
+	collectConsts(f.Decls, fileConsts)
 	for _, d := range f.Decls {
 		fn, ok := d.(*ast.FuncDecl)
 		if !ok || fn.Body == nil || !strings.HasPrefix(fn.Name.Name, "Test") {
 			continue
 		}
+		consts := map[string]constant.Value{}
+		for k, v := range fileConsts {
+			consts[k] = v
+		}
+		ast.Inspect(fn.Body, func(x ast.Node) bool {
+			if ds, ok := x.(*ast.DeclStmt); ok {
+				collectConsts([]ast.Decl{ds.Decl}, consts)
+			}
+			return true
+		})
 		tNames := map[string]bool{}
 		tParams(fn.Type, tNames)
 		total := countAsserts(fn.Body, tNames)
@@ -673,7 +794,7 @@ func vacuousTestLines(path string, src []byte) []string {
 			// flagged a two-entry literal table; false-positive shape).
 			if rng, ok := x.(*ast.RangeStmt); ok && total > 0 {
 				inRange := countAsserts(rng.Body, tNames)
-				if inRange == total && !hasLenGuard(fn.Body, rng, fset) && !rangesOverLiteral(fn.Body, rng) {
+				if inRange == total && !hasLenGuard(fn.Body, rng, fset) && !rangesOverLiteral(fn.Body, rng) && !constIntPositive(rng.X, consts) {
 					out = append(out, fmt.Sprintf("v vacuous %s:%d assertions only inside a range with no emptiness guard", path, fset.Position(rng.Pos()).Line))
 				}
 			}
@@ -681,6 +802,89 @@ func vacuousTestLines(path string, src []byte) []string {
 		})
 	}
 	return out
+}
+
+// collectConsts records the integer-valued const specs of the given decls
+// (iota-dependent and non-constant initializers are skipped).
+func collectConsts(decls []ast.Decl, consts map[string]constant.Value) {
+	for _, d := range decls {
+		gd, ok := d.(*ast.GenDecl)
+		if !ok || gd.Tok != token.CONST {
+			continue
+		}
+		for _, sp := range gd.Specs {
+			vs, ok := sp.(*ast.ValueSpec)
+			if !ok {
+				continue
+			}
+			for i, n := range vs.Names {
+				if i >= len(vs.Values) {
+					break
+				}
+				if v := constIntValue(vs.Values[i], consts); v != nil {
+					consts[n.Name] = v
+				}
+			}
+		}
+	}
+}
+
+// constIntValue evaluates a constant integer expression over literals,
+// parens, unary +/-, binary + - * / << and known const identifiers; nil
+// when the expression is anything else.
+func constIntValue(e ast.Expr, consts map[string]constant.Value) constant.Value {
+	switch x := e.(type) {
+	case *ast.BasicLit:
+		if x.Kind != token.INT {
+			return nil
+		}
+		v := constant.MakeFromLiteral(x.Value, token.INT, 0)
+		if v.Kind() != constant.Int {
+			return nil
+		}
+		return v
+	case *ast.ParenExpr:
+		return constIntValue(x.X, consts)
+	case *ast.Ident:
+		return consts[x.Name]
+	case *ast.UnaryExpr:
+		if x.Op != token.ADD && x.Op != token.SUB {
+			return nil
+		}
+		v := constIntValue(x.X, consts)
+		if v == nil {
+			return nil
+		}
+		return constant.UnaryOp(x.Op, v, 0)
+	case *ast.BinaryExpr:
+		l, r := constIntValue(x.X, consts), constIntValue(x.Y, consts)
+		if l == nil || r == nil {
+			return nil
+		}
+		switch x.Op {
+		case token.ADD, token.SUB, token.MUL:
+			return constant.BinaryOp(l, x.Op, r)
+		case token.QUO:
+			if constant.Sign(r) == 0 {
+				return nil
+			}
+			return constant.BinaryOp(l, token.QUO_ASSIGN, r)
+		case token.SHL:
+			n, ok := constant.Uint64Val(r)
+			if !ok || n > 62 {
+				return nil
+			}
+			return constant.Shift(l, token.SHL, uint(n))
+		}
+	}
+	return nil
+}
+
+// constIntPositive reports whether the range operand is a constant integer
+// greater than zero: Go 1.22 range-over-int runs its body at least once.
+func constIntPositive(e ast.Expr, consts map[string]constant.Value) bool {
+	v := constIntValue(e, consts)
+	return v != nil && constant.Sign(v) > 0
 }
 
 // hasLenGuard reports whether any len(...) expression occurs in the test
