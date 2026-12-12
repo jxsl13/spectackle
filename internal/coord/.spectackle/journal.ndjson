@@ -1,0 +1,1 @@
+{"t":"2026-12-12T19:18:34Z","eid":"3573f1792a144b1a","ag":"orchestrator","ev":"rule","dir":"internal/coord","op":"add","rule":"LEASE-PERSIST-001","txt":"WHEN a server whose SPECTACKLE_AGENT is explicitly set closes, the coordination DB SHALL retain that agent's leases and registry row until lease TTL or agent_ttl expiry.","ap":["go:coord.DB.Deregister"]}
