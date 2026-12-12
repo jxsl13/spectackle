@@ -771,7 +771,7 @@ func (s *Server) gitFlowMerge(it item.Item) *gitFlowResult {
 func (s *Server) reconcileClosureBranch(res *gitFlowResult, id string) error {
 	git := func(args ...string) (string, error) {
 		cmd := exec.Command("git", append([]string{"-C", s.ws.Dir}, args...)...)
-		cmd.Env = append(os.Environ(), "LC_ALL=C")
+		cmd.Env = append(wt.CleanGitEnv(os.Environ()), "LC_ALL=C")
 		out, err := cmd.CombinedOutput()
 		return string(out), err
 	}

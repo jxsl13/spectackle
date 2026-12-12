@@ -13,6 +13,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"github.com/jxsl13/spectackle/internal/wt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -210,8 +211,8 @@ func AgentPrep(bin, dir string, withManifest, withSchema bool, scenario string) 
 	// the out-of-scope dirt the transition guard (issue 178 defect 2)
 	// refuses on — a judge would stall on prep debris it never created.
 	// Best-effort with identity flags: a bare CI runner has no git config.
-	_ = exec.Command("git", "-C", dir, "add", ".gitignore").Run()
-	_ = exec.Command("git", "-C", dir, "-c", "user.name=bench", "-c", "user.email=bench@localhost",
+	_ = wt.Command("git", "-C", dir, "add", ".gitignore").Run()
+	_ = wt.Command("git", "-C", dir, "-c", "user.name=bench", "-c", "user.email=bench@localhost",
 		"commit", "-q", "-m", "bench prep: harness ignore rules").Run()
 
 	nonceBytes := make([]byte, 8)

@@ -10,7 +10,7 @@
 package ignore
 
 import (
-	"os/exec"
+	"github.com/jxsl13/spectackle/internal/wt"
 	"strings"
 )
 
@@ -50,7 +50,7 @@ type Matcher struct {
 // package existed.
 func New(root string) *Matcher {
 	m := &Matcher{dirs: map[string]bool{}, files: map[string]bool{}}
-	out, err := exec.Command("git", "-C", root, "ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z").Output()
+	out, err := wt.Command("git", "-C", root, "ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z").Output()
 	if err != nil {
 		return m // no git, no repo, or any other git failure — see doc above
 	}

@@ -156,7 +156,7 @@ func Fixture(dir string) error {
 	if err := wt.QuietMaintenance(dir); err != nil {
 		return fmt.Errorf("bench fixture: %w", err)
 	}
-	if out, err := exec.Command("git", "-C", dir, "commit", "-q", "--allow-empty", "-m", "init").CombinedOutput(); err != nil {
+	if out, err := wt.Command("git", "-C", dir, "commit", "-q", "--allow-empty", "-m", "init").CombinedOutput(); err != nil {
 		return fmt.Errorf("bench fixture: %v: %s", err, out)
 	}
 	// Fixture v2 (T-01KYDT): a realistic directory topology, not a single
@@ -183,10 +183,10 @@ func Fixture(dir string) error {
 			return err
 		}
 	}
-	if out, err := exec.Command("git", "-C", dir, "add", "-A").CombinedOutput(); err != nil {
+	if out, err := wt.Command("git", "-C", dir, "add", "-A").CombinedOutput(); err != nil {
 		return fmt.Errorf("bench fixture: add: %v: %s", err, out)
 	}
-	out, err := exec.Command("git", "-C", dir, "-c", "user.name=bench", "-c", "user.email=bench@localhost", "commit", "-q", "-m", "fixture").CombinedOutput()
+	out, err := wt.Command("git", "-C", dir, "-c", "user.name=bench", "-c", "user.email=bench@localhost", "commit", "-q", "-m", "fixture").CombinedOutput()
 	if err != nil && !strings.Contains(string(out), "nothing to commit") {
 		return fmt.Errorf("bench fixture: commit: %v: %s", err, out)
 	}

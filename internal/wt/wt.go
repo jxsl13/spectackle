@@ -12,7 +12,6 @@ package wt
 import (
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -29,7 +28,7 @@ import (
 // explicitly — see withIdentity.
 func git(dir string, args ...string) (string, error) {
 	full := append([]string{"-C", dir}, args...)
-	out, err := exec.Command("git", full...).CombinedOutput()
+	out, err := Command("git", full...).CombinedOutput()
 	if err != nil {
 		return string(out), fmt.Errorf("git %s: %w: %s", strings.Join(args, " "), err, strings.TrimSpace(string(out)))
 	}
@@ -721,7 +720,7 @@ func FFMain(mainRoot, branch string) error {
 // ShowFile reads a file's content at a ref ("" content for a missing path —
 // the delta baseline for journals that did not exist at branch point).
 func ShowFile(mainRoot, ref, relPath string) ([]byte, error) {
-	out, err := exec.Command("git", "-C", mainRoot, "show", ref+":"+relPath).Output()
+	out, err := Command("git", "-C", mainRoot, "show", ref+":"+relPath).Output()
 	if err != nil {
 		return nil, nil // missing at ref = empty baseline
 	}

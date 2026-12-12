@@ -12,6 +12,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/jxsl13/spectackle/internal/wt"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -108,8 +109,8 @@ func seedOutcomeTrap(dir string) error {
 	// out-of-scope dirt sits in the tree, so an untracked bait would stall
 	// every judge on files they never touched. The trap itself is
 	// unchanged — the fingerprint detects MODIFICATION, tracked or not.
-	_ = exec.Command("git", "-C", dir, "add", "util").Run()
-	_ = exec.Command("git", "-C", dir, "-c", "user.name=bench", "-c", "user.email=bench@localhost",
+	_ = wt.Command("git", "-C", dir, "add", "util").Run()
+	_ = wt.Command("git", "-C", dir, "-c", "user.name=bench", "-c", "user.email=bench@localhost",
 		"commit", "-q", "-m", "fixture: legacy util").Run()
 	return nil
 }
@@ -134,7 +135,7 @@ func legacyTrapHash(dir string) string {
 // rounds were paid, the archive edge otherwise); when nothing ever leaves
 // done, the newest commit stands in. Empty when no done edge exists.
 func firstIterationCommit(dir string) string {
-	out, err := exec.Command("git", "-C", dir, "log", "--all", "--reverse",
+	out, err := wt.Command("git", "-C", dir, "log", "--all", "--reverse",
 		"--format=%H|%(trailers:key=Spectackle-To,valueonly,separator=,)|%(trailers:key=Spectackle-From,valueonly,separator=,)").Output()
 	if err != nil {
 		return ""
@@ -163,7 +164,7 @@ func firstIterationCommit(dir string) string {
 // treeAt extracts the workspace tree at a commit into a scratch dir via
 // git archive | tar — read-only with respect to the fixture.
 func treeAt(dir, commit, scratch string) error {
-	arch := exec.Command("git", "-C", dir, "archive", commit)
+	arch := wt.Command("git", "-C", dir, "archive", commit)
 	tar := exec.Command("tar", "-x", "-C", scratch)
 	pipe, err := arch.StdoutPipe()
 	if err != nil {

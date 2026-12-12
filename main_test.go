@@ -939,3 +939,23 @@ func TestWatchStaleDefersWhileBusy(t *testing.T) {
 		t.Fatal("swap never followed once quiet")
 	}
 }
+
+// TestVerifyCmdStripsGitDir pins issue 207: verify commands run inside git
+// push inherit GIT_DIR, which must never reach them.
+func TestVerifyCmdStripsGitDir(t *testing.T) {
+	dir := t.TempDir()
+	if err := wt.InitTestRepo(dir); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, ".spectackle"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cfg := "schema: v1\nverify:\n  - \"test -z \\\"$GIT_DIR\\\"\"\ngit:\n  enabled: false\n"
+	if err := os.WriteFile(filepath.Join(dir, ".spectackle", "config.yaml"), []byte(cfg), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GIT_DIR", filepath.Join(dir, ".git"))
+	if code := verifyCmd([]string{"-root", dir}); code != 0 {
+		t.Fatalf("verifyCmd exit %d, want 0 (GIT_DIR leaked into verify command)", code)
+	}
+}
