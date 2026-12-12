@@ -177,3 +177,8 @@ Rationale: Context metadata belongs to server-owned records and needs a supporte
 WHEN rule op=edit carries an explicitly empty applies list, the rule tool SHALL remove every anchors.tsv row of that rule ID.
 
 Rationale: Issue 288: an omitted applies keeps anchors, an empty one must clear them; len(applies)>0 made clearing impossible.
+
+## RULE-RETIRE-001 {applies: go:mcpserver.Server.ruleRetire}
+WHEN rule op=retire names an ID absent from the cascade, the rule tool SHALL remove every anchors.tsv row of that ID before answering.
+
+Rationale: Issue 288: orphan anchors of an already-retired rule had no API cleanup path.
