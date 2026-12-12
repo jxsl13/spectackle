@@ -707,3 +707,38 @@ go build ./... && go vet ./... && go test ./... (whole suite must stay green; re
 
 Protocol
 Run as an implementer with SPECTACKLE_AGENT=<your implementer name>, driving the server headlessly (bin/spectackle call -root <root> NAME JSON; build with make build). 1) work op=start item=<this task> from the primary checkout; it returns a worktree root: edit, build and test ONLY there. 2) lease op=claim item=<this task> paths=<Lease paths below>; on conflict stop and report. 3) Implement, add the tests, run Verification until green. 4) Commit in the worktree with subject "spectackle <short task id>: <summary>". 5) work op=submit item=<this task>. 6) lease op=release. Never move items, never edit .spectackle files by hand, never touch files outside Scope. Report the final commit SHA, test output summary and anything left undone.
+
+## T-01M9NV1CQSFWVVXHQR9AHZ028M isolate every spawned git and verify command from inherited repository-locating GIT_ variables
+kind: task
+state: draft
+created: 2026-12-12
+parent: P-01M9NTXZ4SFWZSYRAC3M4ZBMNJ
+targets: go:wt.git, go:main.verifyCmd, go:wt.InitTestRepo
+
+Goal
+No spectackle subprocess can write to a repository other than the one it names: GIT_DIR, GIT_WORK_TREE, GIT_INDEX_FILE, GIT_COMMON_DIR, GIT_OBJECT_DIRECTORY, GIT_ALTERNATE_OBJECT_DIRECTORIES, GIT_NAMESPACE, GIT_PREFIX, GIT_CEILING_DIRECTORIES and GIT_DISCOVERY_ACROSS_FILESYSTEM are stripped from the child environment (issue 207, core.bare=true on the main repo).
+
+Root cause
+The pre-push hook (internal/wt/hook.go) runs spectackle verify inside git push, where git exports GIT_DIR. verifyCmd (main.go:520, exec.Command sh -c cmdline at main.go:535) passes the environment through to go test; fixtures then run git init / git config via wt.InitTestRepo and internal/bench helpers in temp dirs, and with GIT_DIR set git init reinitializes the MAIN repository as bare and git config writes user.name=spectackle-test into it.
+
+Files
+- internal/wt/env.go (new): func CleanGitEnv(env []string) []string removing the variables listed in Goal (match on NAME= prefix, case-sensitive), plus doc comment naming issue 207.
+- internal/wt/wt.go: git() and the git show call near line 724 set cmd.Env = CleanGitEnv(os.Environ()).
+- main.go verifyCmd: set c.Env = wt.CleanGitEnv(os.Environ()) for each verify command.
+- internal/mcpserver/swarm.go line ~1165 (exec.Command sh -c for gate/verify commands): same Env. Only that call site in swarm.go.
+- internal/mcpserver/edgecommit.go:114, internal/mcpserver/gitflow.go:773, internal/mcpserver/validate.go:59 (inside itemDiff's git closure: change only the cmd.Env line), internal/ignore/ignore.go:53, internal/forge/offline.go (three git calls), internal/forge/credential.go, internal/bench/bench.go, agent.go, outcome.go git calls: set Env the same way. Keep every other behavior identical.
+
+Tests
+- internal/wt: unit test for CleanGitEnv (keeps unrelated vars, removes each listed var, keeps GIT_AUTHOR_NAME etc).
+- internal/wt: regression test: create main repo A via InitTestRepo; set t.Setenv(GIT_DIR, A/.git); call InitTestRepo on a fresh temp dir B; assert git -C A config --get core.bare is not true and A's user.name unchanged, and B is a valid non-bare repo.
+- main_test.go or internal test: verify command run with GIT_DIR set sees no GIT_DIR (command: sh -c 'test -z "$GIT_DIR"').
+
+Scope boundaries
+Edit only the env lines at the listed call sites; no logic change in validate.go, swarm.go, gitflow.go beyond Env.
+Lease paths: internal/wt/env.go, internal/wt/env_test.go, internal/wt/wt.go, internal/ignore, internal/forge, internal/bench, internal/mcpserver/edgecommit.go, internal/mcpserver/gitflow.go, main.go#verify
+
+Verification
+go build ./... && go vet ./... && go test ./... (whole suite must stay green; report pre-existing flakes separately)
+
+Protocol
+Run as an implementer with SPECTACKLE_AGENT=<your implementer name>, driving the server headlessly (bin/spectackle call -root <root> NAME JSON; build with make build). 1) work op=start item=<this task> from the primary checkout; it returns a worktree root: edit, build and test ONLY there. 2) lease op=claim item=<this task> paths=<Lease paths below>; on conflict stop and report. 3) Implement, add the tests, run Verification until green. 4) Commit in the worktree with subject "spectackle <short task id>: <summary>". 5) work op=submit item=<this task>. 6) lease op=release. Never move items, never edit .spectackle files by hand, never touch files outside Scope. Report the final commit SHA, test output summary and anything left undone.
