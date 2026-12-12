@@ -534,6 +534,7 @@ func verifyCmd(args []string) int {
 		fmt.Println("verify:", cmdline)
 		c := exec.Command("sh", "-c", cmdline)
 		c.Dir = ws.Dir
+		c.Env = wt.CleanGitEnv(os.Environ())
 		c.Stdout, c.Stderr = os.Stdout, os.Stderr
 		if err := c.Run(); err != nil {
 			log.Printf("verify: %s: %v", cmdline, err)

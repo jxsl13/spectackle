@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -203,16 +202,16 @@ func (o *Offline) Merge(pr PR) (MergeResult, error) {
 	gitArgs := func(args ...string) []string {
 		return append(append([]string{"-C", o.RepoRoot}, idArgs...), args...)
 	}
-	if out, err := exec.Command("git", gitArgs("checkout", base)...).CombinedOutput(); err != nil {
+	if out, err := wt.Command("git", gitArgs("checkout", base)...).CombinedOutput(); err != nil {
 		return MergeResult{}, fmt.Errorf("forge: offline merge %s: checkout %s: %w: %s", rec.Branch, base, err, strings.TrimSpace(string(out)))
 	}
 
 	msg := fmt.Sprintf("Merge pull request #%d from %s", rec.Number, rec.Branch)
-	if out, err := exec.Command("git", gitArgs("merge", "--no-ff", "-m", msg, rec.Branch)...).CombinedOutput(); err != nil {
+	if out, err := wt.Command("git", gitArgs("merge", "--no-ff", "-m", msg, rec.Branch)...).CombinedOutput(); err != nil {
 		return MergeResult{}, fmt.Errorf("forge: offline merge %s: %w: %s", rec.Branch, err, strings.TrimSpace(string(out)))
 	}
 
-	sha, err := exec.Command("git", gitArgs("rev-parse", "HEAD")...).Output()
+	sha, err := wt.Command("git", gitArgs("rev-parse", "HEAD")...).Output()
 	if err != nil {
 		return MergeResult{}, fmt.Errorf("forge: offline merge %s: resolve HEAD: %w", rec.Branch, err)
 	}

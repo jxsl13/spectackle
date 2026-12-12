@@ -2,8 +2,8 @@ package forge
 
 import (
 	"fmt"
+	"github.com/jxsl13/spectackle/internal/wt"
 	"os"
-	"os/exec"
 	"strings"
 )
 
@@ -20,7 +20,7 @@ type CredentialRunner func(input string) (output string, err error)
 // configuration for anyone who can already push to the remote — no gh
 // binary, no second auth system, no token anyone has to go set up by hand.
 func execCredential(input string) (string, error) {
-	cmd := exec.Command("git", "credential", "fill")
+	cmd := wt.Command("git", "credential", "fill")
 	cmd.Stdin = strings.NewReader(input)
 	out, err := cmd.Output()
 	if err != nil {

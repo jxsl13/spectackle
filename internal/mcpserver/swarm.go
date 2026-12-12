@@ -1168,6 +1168,7 @@ func (s *Server) runGate() string {
 	for _, c := range cmds {
 		cmd := exec.Command("sh", "-c", c)
 		cmd.Dir = s.ws.Dir
+		cmd.Env = wt.CleanGitEnv(os.Environ())
 		out, err := cmd.CombinedOutput()
 		if err != nil {
 			tail := string(out)

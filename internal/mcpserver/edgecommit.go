@@ -116,7 +116,7 @@ func (s *Server) commitEdge(root string, events []journal.Event, journalPaths []
 		// pinned locale: the retry logic must never depend on translated
 		// prose (cross-verification: non-English locales broke every
 		// string match)
-		cmd.Env = append(os.Environ(), "LC_ALL=C", "LANG=C")
+		cmd.Env = append(wt.CleanGitEnv(os.Environ()), "LC_ALL=C", "LANG=C")
 		out, err := cmd.CombinedOutput()
 		return string(out), err
 	}

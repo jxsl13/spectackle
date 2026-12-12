@@ -17,6 +17,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/jxsl13/spectackle/internal/wt"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/jxsl13/spectackle/internal/budget"
@@ -60,6 +61,7 @@ func (s *Server) itemDiff(id string) (diff, source string) {
 	git := func(args ...string) string {
 		cmd := exec.Command("git", args...)
 		cmd.Dir = s.ws.Dir
+		cmd.Env = wt.CleanGitEnv(os.Environ())
 		out, err := cmd.Output()
 		if err != nil {
 			return ""
