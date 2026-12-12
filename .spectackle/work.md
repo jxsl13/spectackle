@@ -638,7 +638,7 @@ Run state scoped to cmd/spectackle, check the whole workspace, and run go test .
 
 ## P-01M9NTXZ4SFWZSYRAC3M4ZBMNJ fix the seventeen open v0.10.0 owner issues: toolchain, git env, leases, anchors, validation, lint, contexts
 kind: proposal
-state: draft
+state: active
 created: 2026-12-12
 refs: ADR-01M9NV3J0JERCA84RHME002DXN
 grilled: 2026-12-12 open=1
