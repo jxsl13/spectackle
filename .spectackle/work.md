@@ -742,3 +742,37 @@ go build ./... && go vet ./... && go test ./... (whole suite must stay green; re
 
 Protocol
 Run as an implementer with SPECTACKLE_AGENT=<your implementer name>, driving the server headlessly (bin/spectackle call -root <root> NAME JSON; build with make build). 1) work op=start item=<this task> from the primary checkout; it returns a worktree root: edit, build and test ONLY there. 2) lease op=claim item=<this task> paths=<Lease paths below>; on conflict stop and report. 3) Implement, add the tests, run Verification until green. 4) Commit in the worktree with subject "spectackle <short task id>: <summary>". 5) work op=submit item=<this task>. 6) lease op=release. Never move items, never edit .spectackle files by hand, never touch files outside Scope. Report the final commit SHA, test output summary and anything left undone.
+
+## T-01M9NV1D2DE14BGMDN3G77FAV2 keep an explicit agent identity's leases across headless call process exit
+kind: task
+state: draft
+created: 2026-12-12
+parent: P-01M9NTXZ4SFWZSYRAC3M4ZBMNJ
+targets: go:coord.DB.Deregister, go:mcpserver.Server.Close, go:mcpserver.Server.lease
+
+Goal
+A lease claimed by SPECTACKLE_AGENT=X in one spectackle call process is listed by lease op=ls and enforced against siblings in the next process until its TTL or the agent-TTL sweep expires it (issue 287).
+
+Root cause
+Server.Close (internal/mcpserver/server.go ~line 510) calls s.cd.Deregister(), which deletes this agent's leases and its agents row (internal/coord/coord.go:181). Each headless call is its own process, so the claim dies on exit. coord.liveLeases JOINs agents (hb >= cutoff), so deleting the agent row alone also hides leases.
+
+Decision
+- Record on Server whether the identity was explicit: os.Getenv(SPECTACKLE_AGENT) != "" at construction (server.go ~line 300 where agent is chosen). Add a field, e.g. s.explicitAgent bool.
+- Close: when explicitAgent, do not call Deregister; instead call s.cd.Heartbeat() so the row's hb reflects the last activity, leaving leases and row for TTL expiry. Anonymous generated names keep calling Deregister.
+- lease claim success text: append the expiry, e.g. ok claimed <paths> exp=<leaseLeft> (use existing leaseLeft helper) so callers can see the effective TTL; also note the effective agent TTL bound when it is shorter than the lease TTL (leases of an agent idle past agent_ttl are swept): format ok claimed a b exp=30m (swept if idle > 10m). Reuse s.leaseTTL()/s.agentTTL().
+- docs: README Headless quickstart, Name your agent paragraph: state that leases of a named agent persist across calls until TTL/agent-TTL; anonymous agents release on exit. Update docs/tools.md lease section if present (grep lease in docs/tools.md).
+
+Tests
+- internal/mcpserver: construct two servers sequentially on the same temp workspace with t.Setenv(SPECTACKLE_AGENT, x); claim in the first, Close it, open the second, lease ls lists the path; a third server with a different explicit agent gets ! LEASE E on claim of the same path.
+- Same flow with SPECTACKLE_AGENT unset: lease gone after Close (existing behavior). Look at existing swarm/lease tests in internal/mcpserver/*_test.go for the server constructor helper and reuse it.
+- Update any existing test that asserted Deregister on Close for explicit agents, explaining why.
+
+Scope boundaries
+Do not change coord schema (gen) or Sweep semantics. Do not touch tools.go or validate.go.
+Lease paths: internal/coord, internal/mcpserver/server.go#close, internal/mcpserver/swarm.go#lease, README.md#headless, docs/tools.md#lease
+
+Verification
+go build ./... && go vet ./... && go test ./... (whole suite must stay green; report pre-existing flakes separately); go test -race ./internal/coord ./internal/mcpserver -run 'Lease|Swarm|Deregister'
+
+Protocol
+Run as an implementer with SPECTACKLE_AGENT=<your implementer name>, driving the server headlessly (bin/spectackle call -root <root> NAME JSON; build with make build). 1) work op=start item=<this task> from the primary checkout; it returns a worktree root: edit, build and test ONLY there. 2) lease op=claim item=<this task> paths=<Lease paths below>; on conflict stop and report. 3) Implement, add the tests, run Verification until green. 4) Commit in the worktree with subject "spectackle <short task id>: <summary>". 5) work op=submit item=<this task>. 6) lease op=release. Never move items, never edit .spectackle files by hand, never touch files outside Scope. Report the final commit SHA, test output summary and anything left undone.

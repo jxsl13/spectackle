@@ -885,3 +885,4 @@
 {"t":"2026-12-12T19:15:59Z","eid":"d2d3571444d158ee","ag":"orchestrator","ev":"create","id":"P-01M9NTXZ4SFWZSYRAC3M4ZBMNJ","k":"proposal","ti":"fix the seventeen open v0.10.0 owner issues: toolchain, git env, leases, anchors, validation, lint, contexts"}
 {"t":"2026-12-12T19:17:51Z","eid":"a84766ef78d589ec","ag":"orchestrator","ev":"create","id":"T-01M9NV1CABFR8AEVNA4WQK471X","k":"task","ti":"build releases with the latest stable Go and replace per-package typed-pass failures with one version diagnostic"}
 {"t":"2026-12-12T19:17:51Z","eid":"6057eda360085577","ag":"orchestrator","ev":"create","id":"T-01M9NV1CQSFWVVXHQR9AHZ028M","k":"task","ti":"isolate every spawned git and verify command from inherited repository-locating GIT_ variables"}
+{"t":"2026-12-12T19:17:52Z","eid":"eaa88c3613d0cb04","ag":"orchestrator","ev":"create","id":"T-01M9NV1D2DE14BGMDN3G77FAV2","k":"task","ti":"keep an explicit agent identity's leases across headless call process exit"}
