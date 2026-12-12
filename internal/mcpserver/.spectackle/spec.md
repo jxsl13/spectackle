@@ -187,3 +187,8 @@ Rationale: Issue 288: orphan anchors of an already-retired rule had no API clean
 WHEN neither a spectackle merge nor a citing commit exists for the item, the validate SHALL attribute the branch range since the primary merge-base plus the working-tree diff and list every source tried in the #diff block.
 
 Rationale: Issue 281: linked-worktree implementations rendered source none.
+
+## CTX-POLICY-001 {applies: go:mcpserver.Server.context}
+WHILE a records-only-live context declares context-mode policy, the check SHALL report 0 context-logical-unbound-rule findings for that context.
+
+Rationale: Issue 284: repository-wide policy bundles had no valid mode; logical demands symbol anchors they cannot have.
