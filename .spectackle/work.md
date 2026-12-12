@@ -808,3 +808,36 @@ go build ./... && go vet ./... && go test ./... (whole suite must stay green; re
 
 Protocol
 Run as an implementer with SPECTACKLE_AGENT=<your implementer name>, driving the server headlessly (bin/spectackle call -root <root> NAME JSON; build with make build). 1) work op=start item=<this task> from the primary checkout; it returns a worktree root: edit, build and test ONLY there. 2) lease op=claim item=<this task> paths=<Lease paths below>; on conflict stop and report. 3) Implement, add the tests, run Verification until green. 4) Commit in the worktree with subject "spectackle <short task id>: <summary>". 5) work op=submit item=<this task>. 6) lease op=release. Never move items, never edit .spectackle files by hand, never touch files outside Scope. Report the final commit SHA, test output summary and anything left undone.
+
+## T-01M9NV1DTCEVXV3ACZQ1CBAHVT check heals spans with hashes, removes stale anchors under fix, diagnoses malformed anchors.tsv rows and reports aggregate counts
+kind: task
+state: draft
+created: 2026-12-12
+parent: P-01M9NTXZ4SFWZSYRAC3M4ZBMNJ
+targets: go:mcpserver.Server.check, go:drift.Load, go:drift.Classify, go:drift.Save
+
+Goal
+anchors.tsv stays truthful: a healed anchor points at the span it was hashed from, malformed bytes are reported instead of ignored, duplicate rows collapse, orphan rows for absent rules are removable, and check states its own error count (issues 286, 285, 288 check side, 284 observability part).
+
+Changes
+1. internal/mcpserver/tools.go check, drift.Evolved arm (~line 2506): refresh a.File, a.Start, a.End from the node NewHash was computed over (r.NewNode if set, else r.Anchor.Node; mirror the Moved arm's end-line logic). Render the healed line with the NEW span. First confirm in internal/drift/drift.go Classify (~lines 380-460) which node span NewHash hashes; if Classify hashes the stored span in some branch, add a NewFile/NewStart/NewEnd to drift.Result and set it where the hash is computed, then use it in check.
+2. Stale rows (rule no longer in cascade): with in.Fix true, drop the row (drift.Reconcile(anchors, rule, nil)), mark changed, and render d stale ... removed; without fix keep the report but append a remedy hint: fix with check fix:true.
+3. internal/drift/drift.go Load: return malformed-row diagnostics. Add func LoadDiag(ws) ([]Anchor, []Malformed, error) where Malformed{Line int; Text string; Reason string} (reasons: conflict-marker for lines starting with <<<<<<<, =======, >>>>>>>, |||||||; field-count otherwise); keep Load as a wrapper discarding diagnostics so other callers compile. check uses LoadDiag and emits one ! ANCHOR E line per malformed row: ! ANCHOR E .spectackle/anchors.tsv:<line> conflict-marker — resolve the merge, then run spectackle reindex and check fix:true to regenerate rows. When malformed rows exist check must NOT save anchors.tsv (that would silently drop the marker bytes); report and leave the file.
+4. drift save: deduplicate rows with identical (Rule, Node), keeping the first, so a merge that duplicated rows converges on the next save.
+5. check end: append one aggregate line after all findings and before pagination truncation logic decides the cursor, so it is always on the first page: #summary errors=<n> warnings=<m> computed by counting rendered lines whose second field is E or W (format ! CODE E ...). Find where check assembles its final lines/budget call and insert there; keep the cursor behavior intact (summary must be stable across pages: render it only on the first page or every page, pick first page and document it).
+6. docs: docs/tools.md check section documents the summary line, the malformed-row finding and the stale removal under fix.
+
+Tests
+- internal/drift: LoadDiag on a file with conflict markers and a 5-field row returns them with line numbers; valid rows still load; save dedupes.
+- internal/mcpserver: Evolved heal where the function grew and shifted -> anchor span equals the current node span after check (build a tiny Go fixture, stamp, edit the function adding lines above and inside, check). Stale row with fix:true removed, without fix kept with hint. Conflict markers -> E finding, anchors.tsv bytes unchanged after check. Summary line counts.
+- Run the existing exact-shape check tests and update expectations that change only because of the summary line.
+
+Scope boundaries
+In tools.go touch only the check function and helpers it alone uses. Do not touch ruleAdd/ruleEdit/ruleRetire (another task), validate.go, context.go.
+Lease paths: internal/drift, internal/mcpserver/tools.go#check, docs/tools.md#check
+
+Verification
+go build ./... && go vet ./... && go test ./... (whole suite must stay green; report pre-existing flakes separately); bin/spectackle call -root . check '{}' on this repo shows the summary line and no new findings
+
+Protocol
+Run as an implementer with SPECTACKLE_AGENT=<your implementer name>, driving the server headlessly (bin/spectackle call -root <root> NAME JSON; build with make build). 1) work op=start item=<this task> from the primary checkout; it returns a worktree root: edit, build and test ONLY there. 2) lease op=claim item=<this task> paths=<Lease paths below>; on conflict stop and report. 3) Implement, add the tests, run Verification until green. 4) Commit in the worktree with subject "spectackle <short task id>: <summary>". 5) work op=submit item=<this task>. 6) lease op=release. Never move items, never edit .spectackle files by hand, never touch files outside Scope. Report the final commit SHA, test output summary and anything left undone.
