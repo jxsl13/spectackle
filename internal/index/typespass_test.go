@@ -541,3 +541,40 @@ func TestModuleHashKeyCoversPassVersion(t *testing.T) {
 		t.Fatal("module cache key ignored the typed-pass version: an upgraded pass would reuse stale edges")
 	}
 }
+
+func TestGoVersionGate(t *testing.T) {
+	cases := []struct {
+		name    string
+		gomod   string // "" with write=false means no go.mod
+		write   bool
+		built   string
+		skip    bool
+		wantSub []string
+	}{
+		{"newer module skips", "module m\n\ngo 1.99\n", true, "go1.25.0", true, []string{"go1.99", "go1.25.0", "rebuild with"}},
+		{"equal proceeds", "module m\n\ngo 1.25.0\n", true, "go1.25.0", false, nil},
+		{"older proceeds", "module m\n\ngo 1.21\n", true, "go1.25.0", false, nil},
+		{"build suffix stripped", "module m\n\ngo 1.25\n", true, "go1.25.0 X:foo", false, nil},
+		{"missing go line proceeds", "module m\n", true, "go1.25.0", false, nil},
+		{"missing go.mod proceeds", "", false, "go1.25.0", false, nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			if tc.write {
+				if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte(tc.gomod), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			msg, skip := goVersionGate(dir, tc.built)
+			if skip != tc.skip {
+				t.Fatalf("skip = %v (%q), want %v", skip, msg, tc.skip)
+			}
+			for _, sub := range tc.wantSub {
+				if !strings.Contains(msg, sub) {
+					t.Errorf("message %q missing %q", msg, sub)
+				}
+			}
+		})
+	}
+}

@@ -23,8 +23,21 @@ jobs:
 
       - uses: actions/setup-go@v5
         with:
-          go-version-file: go.mod
+          go-version: stable
+          check-latest: true
           cache: true
+
+      # The typed-call pass cannot check modules newer than the toolchain, so
+      # the release toolchain must be at least the go.mod floor.
+      - name: verify toolchain
+        run: |
+          go version
+          need=$(awk '$1=="go"{print $2; exit}' go.mod)
+          have=$(go env GOVERSION)
+          if [ "$(printf 'go%s\n%s\n' "$need" "$have" | sort -V | head -n1)" != "go$need" ]; then
+            echo "toolchain $have is older than go.mod go$need" >&2
+            exit 1
+          fi
 
       - name: test
         run: go test -race ./...
