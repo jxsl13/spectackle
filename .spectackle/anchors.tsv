@@ -51,3 +51,11 @@ RECORDS-ONLY-CONTEXT-VALIDATION-001	go:mcpserver.Server.stateText	internal/mcpse
 LOGICAL-CONTEXT-MUTATION-001	go:mcpserver.Server.stateText	internal/mcpserver/state.go	111-182	acfa6095d5b79ab0	d3d16a14546d85ba
 CONTEXT-MODE-FRONTMATTER-001	go:spec.frontMatter	internal/spec/cascade.go	43-50	f7c4dd8aae88c8b6	7cbcdcf700f27193
 CLI-002	go:main.call	main.go	607-679	52f5cb7caa18218a	23ee8b4a905cd9ac
+RULE-APPLIES-001	go:mcpserver.Server.ruleEdit	internal/mcpserver/tools.go	1635-1710	a14308fa4fc07b47	a9421f6522a1ae9f
+RULE-RETIRE-001	go:mcpserver.Server.ruleRetire	internal/mcpserver/tools.go	1756-1777	619f3a571a3378ef	2a79f3d4021ffdac
+VALIDATE-DIFF-001	go:mcpserver.Server.itemDiff	internal/mcpserver/validate.go	57-153	ed3ccf4da89a71d2	654dcbc2ff1d36ab
+LEASE-PERSIST-001	go:coord.DB.Deregister	internal/coord/coord.go	181-196	448fa052824a38dc	a128427d6a01b011
+DRF-LOAD-001	go:drift.Load	internal/drift/drift.go	118-143	2c48d1e08cefaa95	abaf96840733aa26
+CTX-POLICY-001	go:mcpserver.Server.context	internal/mcpserver/context.go	132-190	c5069e2a4d42494c	032e317419273235
+GIT-ENV-001	go:wt.git	internal/wt/wt.go	30-37	c267727f7b89b0ea	f42ba8e6c65aef59
+TYPED-VERSION-001	go:mcpserver.BuildGraph	internal/mcpserver/server.go	406-436	39e462bd743c082e	91444a4d51b91b7e
