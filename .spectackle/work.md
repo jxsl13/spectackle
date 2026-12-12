@@ -642,7 +642,6 @@ state: draft
 created: 2026-12-12
 refs: ADR-01M9NV3J0JERCA84RHME002DXN
 grilled: 2026-12-12 open=1
-needs: ADR-01M9NV3J0JERCA84RHME002DXN
 targets: go:mcpserver.Server.ruleEdit, go:mcpserver.Server.ruleRetire, go:mcpserver.Server.check, go:mcpserver.Server.itemDiff, go:coord.DB.Deregister, go:drift.Load, go:ears.LintSentence, go:mcpserver.Server.decideAsk, go:mcpserver.Server.context, go:mcpserver.BuildGraph, go:wt.git
 
 Problem
@@ -882,13 +881,16 @@ Run as an implementer with SPECTACKLE_AGENT=<your implementer name>, driving the
 
 ## ADR-01M9NV3J0JERCA84RHME002DXN Issue 284: how should records-only bundles of repository-wide contracts reach a clean check?
 kind: adr
-state: submitted
+state: done
 created: 2026-12-12
 context: logical mode requires every live rule to resolve a symbol anchor; global measurement/testing contracts have none. Relocation needs a new lossless move operation across spec, journal and replay.
-status: proposed
+decision: context-mode policy: declare the bundle repository-wide, no anchors required, cascade unchanged (recommended, small)
+consequences: Task T-01M9NV1ETCERD implements policy mode; relocation stays deferred.
+status: accepted
 
 kind: radio
 option: context-mode policy: declare the bundle repository-wide, no anchors required, cascade unchanged (recommended, small)
 option: lossless relocation op: move live contracts to root preserving IDs and history (large, broadens cascade)
 option: defer 284: fix the other 16 issues now
 blocks: P-01M9NTXZ4SFWZSYRAC3M4ZBMNJ
+choice: context-mode policy: declare the bundle repository-wide, no anchors required, cascade unchanged (recommended, small)

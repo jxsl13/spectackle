@@ -895,3 +895,4 @@
 {"t":"2026-12-12T19:19:02Z","eid":"e581bf4ad3dd24a8","ag":"orchestrator","ev":"move","id":"ADR-01M9NV3J0JERCA84RHME002DXN","fr":"draft","to":"submitted"}
 {"t":"2026-12-12T19:27:13Z","eid":"2c50ff80c8f077fe","ag":"orchestrator","ev":"revise","id":"P-01M9NTXZ4SFWZSYRAC3M4ZBMNJ","note":"refs revised"}
 {"t":"2026-12-12T19:27:21Z","eid":"7112f3d49773e37c","ag":"orchestrator","ev":"grill","id":"P-01M9NTXZ4SFWZSYRAC3M4ZBMNJ","gr":"2026-12-12 open=1","hash":"a69689d51d624586b949957a73072c02fb176f4ce63373bde9deb0ae57796872","open":1,"keys":["blast:11"]}
+{"t":"2026-12-12T19:27:25Z","eid":"2eb04fea14468ad9","ag":"orchestrator","ev":"decide","id":"ADR-01M9NV3J0JERCA84RHME002DXN","note":"context-mode policy: declare the bundle repository-wide, no anchors required, cascade unchanged (recommended, small)"}
