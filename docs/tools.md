@@ -375,7 +375,9 @@ holder (SPX-SWM-003). Own leases auto-refresh on every tool call; release
 explicit claims the moment the item is done — a stale claim blocks siblings
 until TTL expiry. Stale agents (no heartbeat > `agent_ttl`) are swept:
 their leases expire and their registry rows are removed (SPX-SWM-006); a
-clean shutdown deregisters immediately. `work op=start` auto-claims its
+clean shutdown of an anonymous agent deregisters immediately, while a named
+(`SPECTACKLE_AGENT`) agent keeps its leases across process exit until TTL.
+Claim success reports `exp=<left>` plus the agent-TTL bound when shorter. `work op=start` auto-claims its
 item + targets.
 
 **Worktree contention outlives leases** (ADR-01KYKTGGPREG2): a one-shot CLI

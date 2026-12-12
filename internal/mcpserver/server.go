@@ -174,15 +174,18 @@ type Server struct {
 	// migrate the serving workspace to the primary checkout, the third
 	// member of the s.main/s.ws family after BinaryStale and ServedDir
 	// (B-01KYEPC9SJE23V67A9YS9XBZFH).
-	home   string
-	cache  *cache.Cache // active root's index cache
-	blobs  store.Store  // active root's persistent parse-blob cache
-	scan   *sync.Scanner
-	g      graph.Graph
-	cd     *coord.DB // shared swarm coordination (main repo's cache dir)
-	agent  string
-	wtItem string // item of the open worktree ("" = rooted at main)
-	mcp    *mcp.Server
+	home  string
+	cache *cache.Cache // active root's index cache
+	blobs store.Store  // active root's persistent parse-blob cache
+	scan  *sync.Scanner
+	g     graph.Graph
+	cd    *coord.DB // shared swarm coordination (main repo's cache dir)
+	agent string
+	// explicitAgent: identity came from SPECTACKLE_AGENT, so its leases
+	// outlive this process (headless one-shot calls, issue 287).
+	explicitAgent bool
+	wtItem        string // item of the open worktree ("" = rooted at main)
+	mcp           *mcp.Server
 
 	lastSweep time.Time
 
@@ -298,6 +301,7 @@ func New(root string) (*Server, error) {
 		return nil, err
 	}
 	agent := os.Getenv("SPECTACKLE_AGENT")
+	explicit := agent != ""
 	if agent == "" {
 		agent = coord.GenName()
 	}
@@ -341,15 +345,16 @@ func New(root string) (*Server, error) {
 	// need it independently; reroot below carries it forward the same way.
 	mainWS.Lock, ws.Lock = cd, cd
 	s := &Server{
-		main:  mainWS,
-		ws:    ws,
-		home:  ws.Dir,
-		cache: c,
-		scan:  &sync.Scanner{Root: ws, Cache: c},
-		g:     graph.NewMem(),
-		cd:    cd,
-		agent: agent,
-		blobs: openBlobs(ws),
+		main:          mainWS,
+		ws:            ws,
+		home:          ws.Dir,
+		cache:         c,
+		scan:          &sync.Scanner{Root: ws, Cache: c},
+		g:             graph.NewMem(),
+		cd:            cd,
+		agent:         agent,
+		explicitAgent: explicit,
+		blobs:         openBlobs(ws),
 	}
 	// A fresh process started inside an existing worktree (per-call stdio
 	// client, or a restart after the resident server died) must rebind the
@@ -506,15 +511,23 @@ func (s *Server) treeShapeChanged() bool {
 // MCP returns the underlying protocol server (for transports and tests).
 func (s *Server) MCP() *mcp.Server { return s.mcp }
 
-// Close releases the cache and coordination handles. The agent deregisters
-// (leases + registry row) so short-lived sessions leave a clean swarm view;
-// an open worktree's record survives in coord.db for reclaim.
+// Close releases the cache and coordination handles. An anonymous agent
+// deregisters (leases + registry row) so short-lived sessions leave a clean
+// swarm view; an explicit SPECTACKLE_AGENT keeps its leases and row (hb
+// refreshed) so a claim survives the headless call process until TTL or the
+// agent-TTL sweep. An open worktree's record survives in coord.db either way.
 func (s *Server) Close() error {
 	err := s.cache.Close()
 	if bErr := s.blobs.Close(); err == nil {
 		err = bErr
 	}
-	if dErr := s.cd.Deregister(); err == nil {
+	var dErr error
+	if s.explicitAgent {
+		dErr = s.cd.Heartbeat()
+	} else {
+		dErr = s.cd.Deregister()
+	}
+	if err == nil {
 		err = dErr
 	}
 	if cErr := s.cd.Close(); err == nil {
