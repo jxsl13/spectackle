@@ -841,3 +841,38 @@ go build ./... && go vet ./... && go test ./... (whole suite must stay green; re
 
 Protocol
 Run as an implementer with SPECTACKLE_AGENT=<your implementer name>, driving the server headlessly (bin/spectackle call -root <root> NAME JSON; build with make build). 1) work op=start item=<this task> from the primary checkout; it returns a worktree root: edit, build and test ONLY there. 2) lease op=claim item=<this task> paths=<Lease paths below>; on conflict stop and report. 3) Implement, add the tests, run Verification until green. 4) Commit in the worktree with subject "spectackle <short task id>: <summary>". 5) work op=submit item=<this task>. 6) lease op=release. Never move items, never edit .spectackle files by hand, never touch files outside Scope. Report the final commit SHA, test output summary and anything left undone.
+
+## T-01M9NV1ETCERDVYGV71XJE4JSQ add context-mode policy for records-only bundles of repository-wide contracts
+kind: task
+state: draft
+created: 2026-12-12
+parent: P-01M9NTXZ4SFWZSYRAC3M4ZBMNJ
+targets: go:mcpserver.Server.context, go:mcpserver.contextCheckFindings, go:spec.SetContextMode, go:mcpserver.Server.contextStatuses
+
+Goal
+A records-only context whose live rules are repository-wide policy (no source symbol to anchor) reaches a clean check through a server-mediated declaration, without moving, rebinding or retiring its contracts (issue 284).
+
+Decision
+New explicit mode policy beside logical. Valid only when the context class is records-only-live and open work is 0. Unlike logical, live rules need no applies binding. Cascade behavior is unchanged; rule IDs, text, rationale, journal, intent stay in place. A policy declaration on a physical or historical-only context is a W finding (context-policy-stale), mirroring context-logical-stale. Rejected: relocation to root (lossless move operation still missing, broadens cascade), dummy bindings (falsify applicability).
+
+Files
+- internal/spec/cascade.go: add const ContextModePolicy = policy; frontmatter accepts logical|policy; invalid values keep the deterministic parse error.
+- internal/spec/author.go SetContextMode / setContextModeBytes: accept policy.
+- internal/mcpserver/context.go: contextIn mode doc logical|policy|physical; context set validates policy (records-only-live, open==0) and refuses otherwise with ! CTX E <dir> context-policy-stale class=<c> or context-policy-open-work open=<n>; contextCheckFindings: policy on records-only-live -> no E for unbound rules, E for open work, W stale otherwise; undeclared records-only-live diagnostic gains the remedy text: declare mode=logical (all rules bound) or mode=policy (repository-wide contracts).
+- state rendering of #contexts (grep cx in internal/mcpserver/state.go) shows mode=policy unchanged in shape.
+- internal/journal: EvContext already carries Mode; replay of a context event (grep EvContext in internal/replay) must accept policy — only touch replay if it validates the mode value.
+- docs: docs/tools.md context section and docs on contexts (grep records-only in docs) document policy.
+
+Tests
+- internal/spec: frontmatter parse of policy; SetContextMode writes it.
+- internal/mcpserver/context_test.go (or the existing test file covering contextCheckFindings): matrix extended with policy: records-only-live with unbound rules -> no E; with open work -> E; on physical -> W; context set policy refusals.
+
+Scope boundaries
+Do not change logical semantics, coverage gates or cascade. Do not touch tools.go check function (another task) — contextCheckFindings is already called from there.
+Lease paths: internal/mcpserver/context.go, internal/mcpserver/context_test.go, internal/spec/cascade.go, internal/spec/author.go#context, docs/tools.md#context
+
+Verification
+go build ./... && go vet ./... && go test ./... (whole suite must stay green; report pre-existing flakes separately)
+
+Protocol
+Run as an implementer with SPECTACKLE_AGENT=<your implementer name>, driving the server headlessly (bin/spectackle call -root <root> NAME JSON; build with make build). 1) work op=start item=<this task> from the primary checkout; it returns a worktree root: edit, build and test ONLY there. 2) lease op=claim item=<this task> paths=<Lease paths below>; on conflict stop and report. 3) Implement, add the tests, run Verification until green. 4) Commit in the worktree with subject "spectackle <short task id>: <summary>". 5) work op=submit item=<this task>. 6) lease op=release. Never move items, never edit .spectackle files by hand, never touch files outside Scope. Report the final commit SHA, test output summary and anything left undone.
