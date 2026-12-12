@@ -1245,3 +1245,49 @@ func TestWorktreeRaceYieldsOnAnyObservedConflict(t *testing.T) {
 		t.Fatalf("a disjoint target must not conflict: %+v", c)
 	}
 }
+
+// TestLeaseSurvivesCloseForExplicitAgent: a named SPECTACKLE_AGENT's claim
+// outlives the process (headless one-shot calls, issue 287); an anonymous
+// agent still releases on Close.
+func TestLeaseSurvivesCloseForExplicitAgent(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("SPECTACKLE_AGENT", "carol")
+	s1, c1 := connectRootWithServer(t, root)
+	out := callText(t, c1, "lease", map[string]any{"op": "claim", "paths": []string{"pkg/a"}})
+	if !strings.Contains(out, "ok claimed pkg/a exp=") {
+		t.Fatalf("claim: %q", out)
+	}
+	_ = c1.Close()
+	if err := s1.Close(); err != nil {
+		t.Fatalf("close: %v", err)
+	}
+
+	_, c2 := connectRootWithServer(t, root)
+	if out := callText(t, c2, "lease", map[string]any{"op": "ls"}); !strings.Contains(out, "l pkg/a carol") {
+		t.Fatalf("lease lost after Close: %q", out)
+	}
+
+	t.Setenv("SPECTACKLE_AGENT", "dave")
+	_, c3 := connectRootWithServer(t, root)
+	out = callText(t, c3, "lease", map[string]any{"op": "claim", "paths": []string{"pkg/a"}})
+	if !strings.Contains(out, "! LEASE E") || !strings.Contains(out, "carol") {
+		t.Fatalf("sibling not blocked: %q", out)
+	}
+}
+
+func TestLeaseReleasedOnCloseForAnonymousAgent(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("SPECTACKLE_AGENT", "")
+	s1, c1 := connectRootWithServer(t, root)
+	if out := callText(t, c1, "lease", map[string]any{"op": "claim", "paths": []string{"pkg/a"}}); !strings.Contains(out, "ok claimed") {
+		t.Fatalf("claim: %q", out)
+	}
+	_ = c1.Close()
+	if err := s1.Close(); err != nil {
+		t.Fatalf("close: %v", err)
+	}
+	_, c2 := connectRootWithServer(t, root)
+	if out := callText(t, c2, "lease", map[string]any{"op": "ls"}); strings.Contains(out, "pkg/a") {
+		t.Fatalf("anonymous lease survived Close: %q", out)
+	}
+}

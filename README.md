@@ -421,7 +421,9 @@ earlier hand-rolled wrapper in this project made.
 **Name your agent**: set `SPECTACKLE_AGENT=<name>` in the environment so
 swarm identity (leases, heartbeats, sw learnings) is stable across
 otherwise short-lived `call` invocations — coordination state lives in the
-shared `.spectackle/cache/coord.db`, not in the process.
+shared `.spectackle/cache/coord.db`, not in the process. Leases of a named
+agent persist across calls until their TTL (or the agent-TTL sweep of an
+idle agent) expires them; anonymous agents release on exit.
 
 First calls of any session: `swarm {}` (who else is working, fresh
 learnings), then `get {"id": "."}` (root rules + active items) — the
