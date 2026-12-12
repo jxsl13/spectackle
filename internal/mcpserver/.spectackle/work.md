@@ -56,6 +56,7 @@ kind: task
 state: draft
 created: 2026-12-12
 parent: P-01M9NTXZ4SFWZSYRAC3M4ZBMNJ
+grilled: 2026-12-12 open=0
 targets: go:mcpserver.Server.itemDiff, go:mcpserver.validateHash, go:mcpserver.vacuousTestLines, go:mcpserver.hasLenGuard
 
 Goal
