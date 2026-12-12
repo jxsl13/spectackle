@@ -172,3 +172,8 @@ Rationale: Current coverage detects source without rules but not live rules stra
 WHEN a caller sets or clears logical context mode, the server-owned context operation SHALL provide 1 context op=set API with dir and mode inputs, validate the prospective classification, and write the declaration through server-owned spec frontmatter.
 
 Rationale: Context metadata belongs to server-owned records and needs a supported mutation path.
+
+## RULE-APPLIES-001 {applies: go:mcpserver.Server.ruleEdit}
+WHEN rule op=edit carries an explicitly empty applies list, the rule tool SHALL remove every anchors.tsv row of that rule ID.
+
+Rationale: Issue 288: an omitted applies keeps anchors, an empty one must clear them; len(applies)>0 made clearing impossible.
