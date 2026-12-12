@@ -7,6 +7,7 @@ kind: task
 state: draft
 created: 2026-12-12
 parent: P-01M9NTXZ4SFWZSYRAC3M4ZBMNJ
+grilled: 2026-12-12 open=1
 targets: go:ears.LintSentence, go:ears.LintFile
 
 Goal
