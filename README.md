@@ -316,6 +316,14 @@ Register with Claude Code (or any MCP client):
 The workspace root is auto-detected (`.spectackle/config.yaml` marker, then
 git root, then `-root`).
 
+Troubleshooting: if `state` reports `typed-call pass skipped: module requires
+goX.Y but spectackle was built with ...`, the indexed module declares a newer
+Go language version than the toolchain that built your spectackle binary, and
+`go/types` cannot check it (call edges fall back to syntactic only). Upgrade
+to a release built with the latest Go, or rebuild from source with a
+sufficiently new toolchain:
+`go install github.com/jxsl13/spectackle@latest`.
+
 ## CI/CD
 
 Two GitHub Actions workflows, both mirroring what `make` already does

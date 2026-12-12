@@ -11,6 +11,28 @@ on:
     types: [opened, reopened, synchronize, ready_for_review]
 
 jobs:
+  # Newest stable Go: surfaces newer-language regressions before release.
+  stable:
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' || github.event.pull_request.draft == false
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          check-latest: true
+          cache: true
+
+      - name: build
+        run: go build ./...
+
+      - name: vet
+        run: go vet ./...
+
+      - name: test
+        run: go test -race ./...
+
   build:
     runs-on: ubuntu-latest
     # Draft pull requests never consume a runner: work in progress is gated

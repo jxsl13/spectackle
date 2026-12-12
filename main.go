@@ -950,7 +950,11 @@ func reindex(args []string) int {
 	// current Go toolchain restores the pass (the cause text already names
 	// both the required and the running Go version when that's why).
 	if tp.Cause != "" {
-		log.Printf("reindex: typed-call pass disabled, %d package(s) affected: %s — rebuild spectackle with a newer Go toolchain to restore typed cross-package call edges", tp.Packages, tp.Cause)
+		advice := " — rebuild spectackle with a newer Go toolchain to restore typed cross-package call edges"
+		if strings.Contains(tp.Cause, "rebuild with") {
+			advice = "" // the cause already carries the rebuild advice
+		}
+		log.Printf("reindex: typed-call pass disabled, %d package(s) affected: %s%s", tp.Packages, tp.Cause, advice)
 	}
 	return 0
 }

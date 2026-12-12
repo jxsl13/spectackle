@@ -9,8 +9,10 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"go/version"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 
@@ -135,6 +137,13 @@ func ResolveTypedCalls(ctx context.Context, g graph.Graph, root string, s store.
 	// "nothing to do" as success-with-zero instead of manufacturing a cause.
 	if _, statErr := os.Stat(filepath.Join(root, "go.mod")); statErr != nil {
 		return 0, nil
+	}
+
+	// A module declaring a newer language version than this binary's
+	// go/types can check fails every package individually; report the one
+	// actionable cause instead and skip the load.
+	if msg, skip := goVersionGate(root, runtime.Version()); skip {
+		return 0, &TypedPassError{msg: msg}
 	}
 
 	var key [32]byte
@@ -530,4 +539,40 @@ func recvTypeName(fn *types.Func) string {
 		return n.Obj().Name()
 	}
 	return ""
+}
+
+// goVersionGate reports whether the module at root declares a go directive
+// newer than the toolchain this binary was built with (built, as returned by
+// runtime.Version()). A missing or unreadable go.mod, a missing go line, or
+// an unparseable version never skips: the pass then falls back to its
+// per-package error reporting.
+func goVersionGate(root, built string) (string, bool) {
+	data, err := os.ReadFile(filepath.Join(root, "go.mod"))
+	if err != nil {
+		return "", false
+	}
+	var mod string
+	for _, line := range strings.Split(string(data), "\n") {
+		if i := strings.Index(line, "//"); i >= 0 {
+			line = line[:i]
+		}
+		f := strings.Fields(line)
+		if len(f) == 2 && f[0] == "go" {
+			mod = f[1]
+			break
+		}
+	}
+	if mod == "" {
+		return "", false
+	}
+	modV := "go" + mod
+	builtV := built
+	if i := strings.IndexAny(builtV, " +"); i >= 0 {
+		builtV = builtV[:i]
+	}
+	if !version.IsValid(modV) || !version.IsValid(builtV) || version.Compare(modV, builtV) <= 0 {
+		return "", false
+	}
+	need := version.Lang(modV)
+	return fmt.Sprintf("typed-call pass skipped: module requires go%s but spectackle was built with %s; rebuild with go install github.com/jxsl13/spectackle@latest using Go >= %s or upgrade to a release built with it", strings.TrimPrefix(need, "go"), builtV, strings.TrimPrefix(need, "go")), true
 }
