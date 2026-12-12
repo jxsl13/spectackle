@@ -549,8 +549,8 @@ func RemoveIntent(ws workspace.Root, ctx, recordID string) error {
 // text, prose, or a partially-written spec after a crash.
 func SetContextMode(ws workspace.Root, ctx, mode string) error {
 	ctx = strings.Trim(filepath.ToSlash(ctx), "/")
-	if mode != "" && mode != ContextModeLogical {
-		return fmt.Errorf("spec: context-mode %q: must be %q or empty", mode, ContextModeLogical)
+	if mode != "" && mode != ContextModeLogical && mode != ContextModePolicy {
+		return fmt.Errorf("spec: context-mode %q: must be %q, %q or empty", mode, ContextModeLogical, ContextModePolicy)
 	}
 	abs := ws.SpecPath(ctx)
 	return withSpecLock(ws, ctx, func() error {

@@ -43,15 +43,20 @@ func SpecRel(ctx string) string {
 type frontMatter struct {
 	Schema      string   `yaml:"schema"`       // format stamp, injected by the server
 	Prefix      string   `yaml:"prefix"`       // rule ID prefix, informational
-	ContextMode string   `yaml:"context-mode"` // "logical" opts a records-only context into external bindings
+	ContextMode string   `yaml:"context-mode"` // "logical" binds a records-only context externally, "policy" declares repository-wide contracts
 	Scope       []string `yaml:"scope"`        // globs relative to the context dir; empty = everything below
 	Inherits    *bool    `yaml:"inherits"`     // default true
 	Overrides   []string `yaml:"overrides"`    // inherited rule IDs suppressed for this subtree
 }
 
-// ContextModeLogical is the only explicit context mode. The empty value keeps
-// the ordinary physical/historical classification inferred by the server.
-const ContextModeLogical = "logical"
+// Explicit context modes. The empty value keeps the ordinary
+// physical/historical classification inferred by the server. Policy declares a
+// records-only context whose live rules are repository-wide contracts with no
+// source symbol to bind.
+const (
+	ContextModeLogical = "logical"
+	ContextModePolicy  = "policy"
+)
 
 // SpecFile is one parsed spec bundle.
 type SpecFile struct {
@@ -164,8 +169,8 @@ func (c *Cascade) parseFile(rel string) (SpecFile, error) {
 	if fm.Schema != "" && fm.Schema != workspace.SchemaStamp {
 		return SpecFile{}, fmt.Errorf("spec: %s: schema %q != %q — regenerate, there is no migration", rel, fm.Schema, workspace.SchemaStamp)
 	}
-	if fm.ContextMode != "" && fm.ContextMode != ContextModeLogical {
-		return SpecFile{}, fmt.Errorf("spec: %s: context-mode %q: must be %q or omitted", rel, fm.ContextMode, ContextModeLogical)
+	if fm.ContextMode != "" && fm.ContextMode != ContextModeLogical && fm.ContextMode != ContextModePolicy {
+		return SpecFile{}, fmt.Errorf("spec: %s: context-mode %q: must be %q, %q or omitted", rel, fm.ContextMode, ContextModeLogical, ContextModePolicy)
 	}
 	body, bodyStart := ears.StripFrontMatter(src)
 	rules, fs := ears.ParseRules(body, rel, bodyStart)
