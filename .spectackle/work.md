@@ -776,3 +776,35 @@ go build ./... && go vet ./... && go test ./... (whole suite must stay green; re
 
 Protocol
 Run as an implementer with SPECTACKLE_AGENT=<your implementer name>, driving the server headlessly (bin/spectackle call -root <root> NAME JSON; build with make build). 1) work op=start item=<this task> from the primary checkout; it returns a worktree root: edit, build and test ONLY there. 2) lease op=claim item=<this task> paths=<Lease paths below>; on conflict stop and report. 3) Implement, add the tests, run Verification until green. 4) Commit in the worktree with subject "spectackle <short task id>: <summary>". 5) work op=submit item=<this task>. 6) lease op=release. Never move items, never edit .spectackle files by hand, never touch files outside Scope. Report the final commit SHA, test output summary and anything left undone.
+
+## T-01M9NV1DEHFERR45X1NQ9FBCPF rule tool and replay preserve retirement: empty applies clears anchors, retire reconciles orphans, add canonicalizes the stem
+kind: task
+state: draft
+created: 2026-12-12
+parent: P-01M9NTXZ4SFWZSYRAC3M4ZBMNJ
+targets: go:mcpserver.Server.ruleEdit, go:mcpserver.Server.ruleRetire, go:mcpserver.Server.ruleAdd, go:replay.stampAnchors
+
+Goal
+Rule writes never leave anchors the spec does not justify and never write an ID the checker rejects (issues 288 rule side, 278).
+
+Changes
+1. internal/mcpserver/tools.go ruleIn: Applies must distinguish omitted from explicitly empty. Change the field to Applies *[]string or add a custom presence flag via json.RawMessage; pick the smallest change that keeps the jsonschema tag and every existing caller compiling (grep in.Applies in internal/mcpserver). ruleEdit (line ~1635): applies present and empty -> drift.Reconcile(anchors, id, nil) under drift.WithAnchorsLock and spec.EditRule with empty applies so the heading loses its {applies: ...} suffix; applies omitted -> anchors untouched (today's behavior). The no-op guard at line ~1672 (sentence, rationale and applies all empty -> refuse) must treat present-empty applies as a change. Update the check Unresolvable finding text (tools.go ~line 2457, comment says an emptied applies is refused by ruleEdit) to mention applies=[] as a clearing path too — only that string and its comment.
+2. ruleRetire (line ~1756): when spec.RetireRule returns the unknown-rule error, still load anchors and drift.Reconcile(anchors, id, nil); if rows were removed, save, journal nothing new, and answer ok removed N orphan anchor(s) for retired rule <id>; if none, keep the refusal. Find how RetireRule signals unknown (internal/spec/author.go:243) and match on a sentinel error; add one (var ErrUnknownRule) in internal/spec if none exists, keeping the message spec: unknown rule.
+3. internal/replay/replay.go stampAnchors (line ~253) and its caller: before stamping anchors for a replayed rule add/edit event, load the PRIMARY cascade (spec.Load(main.Dir)) and skip rules that are absent there (retired on primary or retired later in the same replay). A replayed retire event must reconcile that rule's anchors to nil. Ensure replay does not rewrite spec.md when the only difference is a trailing newline (issue 288 step 6): compare normalized bytes before writing if replay writes spec files.
+4. ruleAdd (line ~1496): canonicalize in.Stem with strings.ToUpper before composing the ID; then validate the composed ID with the ears rule-ID grammar (ears exposes reRuleID via a function? grep ValidRuleID or reRuleID in internal/ears; export a func ValidRuleID(string) bool if missing, in internal/ears/ears.go only) and refuse ! ARG E - stem <x> yields invalid rule ID <id> (PREFIX-SEG-042 form) before any write. Mention canonicalization in the ok line only if the stem changed (stem recorder-profile canonicalized to RECORDER-PROFILE).
+
+Tests (internal/mcpserver/tools_test.go and internal/replay)
+- edit with applies:[] removes all anchor rows and the heading suffix; edit with applies omitted keeps them.
+- retire an already-retired ID with a leftover anchor row -> row removed, ok line; retire unknown ID with no rows -> refusal unchanged.
+- replay: worktree adds rule X anchored; primary retires X before submit; after replay anchors.tsv has no X rows and spec.md unchanged byte-for-byte. Reuse existing replay test fixtures (grep func Test in internal/replay).
+- rule add with lowercase stem -> ID uppercase and check has no E005; stem with invalid characters (e.g. a_b) -> refusal and no spec write.
+
+Scope boundaries
+In tools.go touch only ruleIn, ruleAdd, ruleEdit, ruleRetire, stampAnchors helper if needed, and the one Unresolvable message string in check. Do not touch the rest of check (another task owns it), validate.go, context.go, decide.go.
+Lease paths: internal/mcpserver/tools.go#rule, internal/replay, internal/spec/author.go#retire, internal/ears/ears.go#ruleid
+
+Verification
+go build ./... && go vet ./... && go test ./... (whole suite must stay green; report pre-existing flakes separately); make lint-specs
+
+Protocol
+Run as an implementer with SPECTACKLE_AGENT=<your implementer name>, driving the server headlessly (bin/spectackle call -root <root> NAME JSON; build with make build). 1) work op=start item=<this task> from the primary checkout; it returns a worktree root: edit, build and test ONLY there. 2) lease op=claim item=<this task> paths=<Lease paths below>; on conflict stop and report. 3) Implement, add the tests, run Verification until green. 4) Commit in the worktree with subject "spectackle <short task id>: <summary>". 5) work op=submit item=<this task>. 6) lease op=release. Never move items, never edit .spectackle files by hand, never touch files outside Scope. Report the final commit SHA, test output summary and anything left undone.
