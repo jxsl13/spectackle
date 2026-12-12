@@ -17,7 +17,6 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/jxsl13/spectackle/internal/wt"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/jxsl13/spectackle/internal/budget"
@@ -167,7 +166,7 @@ func (s *Server) localDiff(git func(...string) string, citing func(string) []str
 	cur := strings.TrimSpace(git("rev-parse", "--abbrev-ref", "HEAD"))
 	primary := ""
 	if main, _, err := wt.CommonRoot(s.ws.Dir); err == nil {
-		cmd := exec.Command("git", "rev-parse", "--abbrev-ref", "HEAD")
+		cmd := wt.Command("git", "rev-parse", "--abbrev-ref", "HEAD")
 		cmd.Dir = main
 		if out, err := cmd.Output(); err == nil {
 			primary = strings.TrimSpace(string(out))

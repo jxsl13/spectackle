@@ -460,9 +460,9 @@ func (s *Server) lease(in leaseIn) (*mcp.CallToolResult, any, error) {
 				conflict.Path, conflict.Agent, orDash(conflict.Item), leaseLeft(conflict.Exp)))
 		}
 		_ = s.cd.Emit("claim", in.Item, strings.Join(in.Paths, " "))
-		out := "ok claimed " + strings.Join(in.Paths, " ") + " exp=" + leaseLeft(time.Now().Add(ttl + time.Second))
+		out := "ok claimed " + strings.Join(in.Paths, " ") + " exp=" + leaseLeft(time.Now().Add(ttl+time.Second))
 		if at := s.agentTTL(); at > 0 && at < ttl {
-			out += " (swept if idle > " + leaseLeft(time.Now().Add(at + time.Second)) + ")"
+			out += " (swept if idle > " + leaseLeft(time.Now().Add(at+time.Second)) + ")"
 		}
 		return text(out)
 	case "release":
