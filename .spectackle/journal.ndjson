@@ -891,3 +891,5 @@
 {"t":"2026-12-12T19:17:54Z","eid":"d48fcd4de31cffa1","ag":"orchestrator","ev":"create","id":"T-01M9NV1ETCERDVYGV71XJE4JSQ","k":"task","ti":"add context-mode policy for records-only bundles of repository-wide contracts"}
 {"t":"2026-12-12T19:18:05Z","eid":"58b4523cd549ee78","ag":"orchestrator","ev":"grill","id":"P-01M9NTXZ4SFWZSYRAC3M4ZBMNJ","gr":"2026-12-12 open=1","hash":"a69689d51d624586b949957a73072c02fb176f4ce63373bde9deb0ae57796872","open":1,"keys":["blast:11"]}
 {"t":"2026-12-12T19:18:55Z","eid":"ce4a583288db2767","ag":"orchestrator","ev":"grill","id":"P-01M9NTXZ4SFWZSYRAC3M4ZBMNJ","gr":"2026-12-12 open=1","hash":"a69689d51d624586b949957a73072c02fb176f4ce63373bde9deb0ae57796872","open":1,"keys":["blast:11"]}
+{"t":"2026-12-12T19:19:02Z","eid":"ab3b4d7abbf20d37","ag":"orchestrator","ev":"create","id":"ADR-01M9NV3J0JERCA84RHME002DXN","k":"adr","ti":"Issue 284: how should records-only bundles of repository-wide contracts reach a clean check?"}
+{"t":"2026-12-12T19:19:02Z","eid":"e581bf4ad3dd24a8","ag":"orchestrator","ev":"move","id":"ADR-01M9NV3J0JERCA84RHME002DXN","fr":"draft","to":"submitted"}
