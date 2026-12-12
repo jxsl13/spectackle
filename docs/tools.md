@@ -353,6 +353,25 @@ After the per-anchor records, `check` emits exactly one deduped
 several drifted nodes), followed by a trailer
 `ok healed=<N> audit=<M>` whenever at least one heal or audit happened.
 
+A `d healed` record refreshes the anchor's file and line span from the node
+its new hash was computed over (the rebound node when hash-first
+re-resolution fired), not only the hash. A `d stale <rule> <node> ...` row
+(the rule left the cascade) carries the hint `— fix with check fix:true`;
+under `fix:true` the row is dropped from anchors.tsv and the record ends
+`removed`.
+
+anchors.tsv rows that do not parse each yield
+`! ANCHOR E .spectackle/anchors.tsv:<line> <reason> — resolve the merge, then run spectackle reindex and check fix:true to regenerate rows`
+with reason `conflict-marker` (a `<<<<<<<`, `=======`, `>>>>>>>` or `|||||||`
+line) or `field-count`. While any exist, `check` never rewrites anchors.tsv
+(a save would drop the marker bytes); saves otherwise collapse duplicate
+`(rule,node)` rows, keeping the first.
+
+Every first page (no `cur`) carries `#summary errors=<n> warnings=<m>`,
+counting the rendered `! CODE E|W ...` lines; it follows a leading
+`ok check` line and is omitted on continuation pages. The self-hosting CI
+gate filters it out alongside `sw ` and `c ` records.
+
 ### 7. `compact` — housekeeping (dry-run by default)
 
 ```json

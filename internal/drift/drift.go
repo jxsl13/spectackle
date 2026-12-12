@@ -114,32 +114,59 @@ func SpanHash(ws workspace.Root, file string, start, end int) (string, error) {
 
 const header = "# rule\tnode\tfile\tspan\tchash\trhash\n"
 
-// Load reads anchors.tsv (missing file = empty).
+// Malformed is one anchors.tsv row Load could not parse: Line is 1-based,
+// Reason is "conflict-marker" (an unresolved merge marker line) or
+// "field-count" (anything else that is not a 6-field row).
+type Malformed struct {
+	Line   int
+	Text   string
+	Reason string
+}
+
+// Load reads anchors.tsv (missing file = empty), silently skipping rows it
+// cannot parse. Callers that must report or protect those bytes use LoadDiag.
 func Load(ws workspace.Root) ([]Anchor, error) {
+	out, _, err := LoadDiag(ws)
+	return out, err
+}
+
+// LoadDiag is Load plus a diagnostic for every non-blank, non-comment row
+// that did not parse, so a merge-conflicted anchors.tsv is reported instead
+// of being silently thinned.
+func LoadDiag(ws workspace.Root) ([]Anchor, []Malformed, error) {
 	f, err := os.Open(ws.AnchorsPath())
 	if os.IsNotExist(err) {
-		return nil, nil
+		return nil, nil, nil
 	}
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer f.Close()
 	var out []Anchor
+	var bad []Malformed
 	sc := bufio.NewScanner(f)
-	for sc.Scan() {
+	for n := 1; sc.Scan(); n++ {
 		l := sc.Text()
 		if l == "" || strings.HasPrefix(l, "#") {
 			continue
 		}
 		p := strings.Split(l, "\t")
 		if len(p) != 6 {
+			reason := "field-count"
+			for _, m := range []string{"<<<<<<<", "=======", ">>>>>>>", "|||||||"} {
+				if strings.HasPrefix(l, m) {
+					reason = "conflict-marker"
+					break
+				}
+			}
+			bad = append(bad, Malformed{Line: n, Text: l, Reason: reason})
 			continue
 		}
 		a := Anchor{Rule: p[0], Node: graph.NodeID(p[1]), File: p[2], CHash: p[4], RHash: p[5]}
 		fmt.Sscanf(p[3], "%d-%d", &a.Start, &a.End)
 		out = append(out, a)
 	}
-	return out, sc.Err()
+	return out, bad, sc.Err()
 }
 
 // Save rewrites anchors.tsv under WithAnchorsLock, so two concurrent Save
@@ -164,7 +191,14 @@ func Save(ws workspace.Root, anchors []Anchor) error {
 func save(ws workspace.Root, anchors []Anchor) error {
 	var b strings.Builder
 	b.WriteString(header)
+	// a merge that duplicated rows converges here: first (Rule, Node) wins
+	seen := make(map[string]bool, len(anchors))
 	for _, a := range anchors {
+		k := a.Rule + "\x00" + string(a.Node)
+		if seen[k] {
+			continue
+		}
+		seen[k] = true
 		fmt.Fprintf(&b, "%s\t%s\t%s\t%d-%d\t%s\t%s\n", a.Rule, a.Node, a.File, a.Start, a.End, a.CHash, a.RHash)
 	}
 	return os.WriteFile(ws.AnchorsPath(), []byte(b.String()), 0o644)

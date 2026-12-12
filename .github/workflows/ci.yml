@@ -109,7 +109,8 @@ jobs:
           text = "".join(c["text"] for c in r.get("result", {}).get("content", [])
                           if c.get("type") == "text")
           lines = [l for l in text.splitlines()
-                   if not l.startswith("sw ") and not l.startswith("c ")]
+                   if not l.startswith("sw ") and not l.startswith("c ")
+                   and not l.startswith("#summary ")]
           result = "\n".join(lines).strip()
           proc.terminate()
           # One line, the clean-check shape, zero findings. Still exactly as
@@ -122,6 +123,8 @@ jobs:
           # on ELAPSED JOURNAL EVENTS, so it lands on whatever branch happens
           # to cross the threshold and turns a required gate red on a
           # workspace whose code and spec are both clean (B-01KYRJ3WSCE14).
+          # `#summary` is check's own errors=/warnings= tally, derived from the
+          # very `!` lines this gate already rejects, so dropping it loses nothing.
           # In check's output `c ` is compactCandidates only — mergeCandidates
           # is reachable from `compact` alone — so the prefix is precise.
           # This filter and internal/mcpserver/tools.go check() must change

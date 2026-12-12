@@ -106,7 +106,7 @@ func TestCIGateExpressionAcceptsCompactAdvisory(t *testing.T) {
 	// (!), graph gaps (g) and drift (d) all survive and fail the gate.
 	var lines []string
 	for _, l := range strings.Split(strings.TrimRight(out, "\n"), "\n") {
-		if strings.HasPrefix(l, "sw ") || strings.HasPrefix(l, "c ") {
+		if strings.HasPrefix(l, "sw ") || strings.HasPrefix(l, "c ") || strings.HasPrefix(l, "#summary ") {
 			continue
 		}
 		lines = append(lines, l)
