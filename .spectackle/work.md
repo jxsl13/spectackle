@@ -675,3 +675,35 @@ Partition (one task each, disjoint primary scope)
 
 Verification
 go build ./... && go vet ./... && go test ./... green; make lint-specs; spectackle check on this repository shows no new findings; each task adds regression tests reproducing its issue sequence.
+
+## T-01M9NV1CABFR8AEVNA4WQK471X build releases with the latest stable Go and replace per-package typed-pass failures with one version diagnostic
+kind: task
+state: draft
+created: 2026-12-12
+parent: P-01M9NTXZ4SFWZSYRAC3M4ZBMNJ
+targets: go:mcpserver.BuildGraph, go:index.ResolveTypedCalls, .github/workflows/release.yml, .github/workflows/ci.yml
+
+Goal
+Release binaries type-index modules declaring the newest stable Go, and a version mismatch produces one actionable cause instead of per-package load errors (issues 273, 274, 279, 280, 282).
+
+Files
+- .github/workflows/release.yml: setup-go step uses go-version: stable with check-latest: true instead of go-version-file: go.mod; add a step after setup that prints go version and fails if it is older than the go directive in go.mod.
+- .github/workflows/ci.yml: keep the go.mod floor job; add a second matrix entry or job building and testing with go-version: stable so newer-language regressions surface before release.
+- go.mod: keep go 1.25.0 (source-build floor). Do not add a toolchain line.
+- internal/index/typespass.go: before calling loadPackages, read the target module go directive (golang.org/x/mod/modfile is acceptable only if already in go.sum; otherwise parse the go line by hand from <dir>/go.mod). Compare with runtime.Version() using go/version.Compare (stdlib since 1.22; strip any +suffix). When the module language is newer than the build toolchain, return a *TypedPassError whose message names both versions, for example: typed-call pass skipped: module requires go1.26 but spectackle was built with go1.25.0; rebuild with go install github.com/jxsl13/spectackle@latest using Go >= 1.26 or upgrade to a release built with it. Set Packages to 0 or the count you already know; do not load packages in that case. Keep the existing per-package fallback for every other failure.
+- internal/mcpserver/state.go: the TYPED warning line already renders tp.Cause; ensure the new message reads cleanly there (no duplicated rebuild advice).
+- main.go reindex log line (around reindex: typed-call pass disabled): avoid appending the generic rebuild advice twice when Cause already carries it.
+- docs: add a short troubleshooting note to README.md (installation section) explaining the go/types language ceiling and how to rebuild from source; keep American English.
+
+Tests
+- internal/index: table test for the version gate helper: module go1.99 vs runtime -> skipped with both versions in the message; module equal or older -> proceeds; missing go.mod or missing go line -> proceeds (no false skip). Use a temp dir; do not shell out to a different Go.
+
+Scope boundaries
+Do not touch internal/mcpserver/tools.go, validate.go, swarm.go, internal/wt, internal/coord. In main.go change only the reindex typed-pass message.
+Lease paths: .github/workflows, internal/index/typespass.go, internal/index/typespass_test.go, internal/mcpserver/state.go, README.md#install
+
+Verification
+go build ./... && go vet ./... && go test ./... (whole suite must stay green; report pre-existing flakes separately)
+
+Protocol
+Run as an implementer with SPECTACKLE_AGENT=<your implementer name>, driving the server headlessly (bin/spectackle call -root <root> NAME JSON; build with make build). 1) work op=start item=<this task> from the primary checkout; it returns a worktree root: edit, build and test ONLY there. 2) lease op=claim item=<this task> paths=<Lease paths below>; on conflict stop and report. 3) Implement, add the tests, run Verification until green. 4) Commit in the worktree with subject "spectackle <short task id>: <summary>". 5) work op=submit item=<this task>. 6) lease op=release. Never move items, never edit .spectackle files by hand, never touch files outside Scope. Report the final commit SHA, test output summary and anything left undone.

@@ -883,3 +883,4 @@
 {"t":"2026-08-21T22:07:16Z","eid":"a1a93cf4f4f5099c","ag":"ag-4ffd","ev":"move","id":"T-01M0K3TSF1FCXRDVMFAKJYV722","fr":"active","to":"done"}
 {"t":"2026-08-21T22:13:38Z","eid":"88fa6916a69a321c","ag":"ag-3463","ev":"move","id":"P-01M0K371V9EDV9Z3RTJEM4JBG7","fr":"active","to":"done"}
 {"t":"2026-12-12T19:15:59Z","eid":"d2d3571444d158ee","ag":"orchestrator","ev":"create","id":"P-01M9NTXZ4SFWZSYRAC3M4ZBMNJ","k":"proposal","ti":"fix the seventeen open v0.10.0 owner issues: toolchain, git env, leases, anchors, validation, lint, contexts"}
+{"t":"2026-12-12T19:17:51Z","eid":"a84766ef78d589ec","ag":"orchestrator","ev":"create","id":"T-01M9NV1CABFR8AEVNA4WQK471X","k":"task","ti":"build releases with the latest stable Go and replace per-package typed-pass failures with one version diagnostic"}
