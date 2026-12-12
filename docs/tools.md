@@ -211,14 +211,20 @@ survives in the journal.
 {"type":"object","required":["op","dir","mode"],"properties":{
   "op":  {"enum":["set"]},
   "dir": {"type":"string","description":"non-root context dir"},
-  "mode":{"enum":["logical","physical"],"description":"physical clears the declaration"}}}
+  "mode":{"enum":["logical","policy","physical"],"description":"physical clears the declaration"}}}
 ```
 
 `logical` is accepted only for a `records-only-live` context with zero open
 items and at least one currently resolvable `applies` binding on every live
 rule. The write changes only `context-mode` in that context's spec
 frontmatter, atomically and through the server; its Markdown body is preserved
-byte-for-byte. `physical` clears the declaration. Root, unknown, historical-
+byte-for-byte. `policy` declares a records-only context whose live rules are
+repository-wide contracts with no source symbol to bind: it is accepted only for
+a `records-only-live` context with zero open items, needs no `applies`
+bindings, and leaves rule IDs, text, journal, and cascade untouched. A policy
+declaration on a physical or historical-only context is a `context-policy-stale`
+warning; refusals are `context-policy-stale` and `context-policy-open-work`.
+`physical` clears the declaration. Root, unknown, historical-
 only, physical, open-work, and unbound logical declarations are refused.
 
 ### 5. `move` — lifecycle transition
@@ -443,7 +449,7 @@ name, active root), `#items` (counts by state + `i` lines, scoped to
 count), `#graph` (`g.Stats()` node/edge totals, plus the `! TYPED` typed-
 call-pass finding described under `check` above when that pass is
 degraded — omitted on a healthy pass, same gate on both tools), `#contexts`
-(`cx` lines for historical-only, records-only-live, or explicitly logical
+(`cx` lines for historical-only, records-only-live, or explicitly logical or policy
 non-root contexts, with live-rule/open-item/unbound counts), `#swarm`
 (`ag`/`l`/`wt` lines), `#drift` (anchor classification summary + bare `d
 <cls> ...` lines

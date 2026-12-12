@@ -1043,6 +1043,14 @@ func TestSetContextModePreservesBodyBytes(t *testing.T) {
 		t.Fatalf("loaded context mode = %+v, found=%v", sf, ok)
 	}
 
+	if err := SetContextMode(ws, "ctx", ContextModePolicy); err != nil {
+		t.Fatal(err)
+	}
+	if c, err := Load(ws.Dir); err != nil {
+		t.Fatal(err)
+	} else if sf, ok := c.File("ctx"); !ok || sf.ContextMode != ContextModePolicy {
+		t.Fatalf("policy not written: %+v ok=%v", sf, ok)
+	}
 	if err := SetContextMode(ws, "ctx", ""); err != nil {
 		t.Fatal(err)
 	}

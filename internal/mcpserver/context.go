@@ -105,11 +105,20 @@ func contextCheckFindings(statuses []contextStatus) []string {
 		if st.Mode == spec.ContextModeLogical && st.Class != contextRecordsOnlyLive {
 			lines = append(lines, fmt.Sprintf("! CTX W %s context-logical-stale class=%s", ref, st.Class))
 		}
+		if st.Mode == spec.ContextModePolicy && st.Class != contextRecordsOnlyLive {
+			lines = append(lines, fmt.Sprintf("! CTX W %s context-policy-stale class=%s", ref, st.Class))
+		}
 		if st.Class != contextRecordsOnlyLive {
 			continue
 		}
-		if st.Mode != spec.ContextModeLogical {
-			lines = append(lines, fmt.Sprintf("! CTX E %s context-records-only-live mode=%s rules=%d open=%d", ref, orDash(st.Mode), st.Rules, st.Open))
+		if st.Mode != spec.ContextModeLogical && st.Mode != spec.ContextModePolicy {
+			lines = append(lines, fmt.Sprintf("! CTX E %s context-records-only-live mode=%s rules=%d open=%d declare mode=logical (all rules bound) or mode=policy (repository-wide contracts)", ref, orDash(st.Mode), st.Rules, st.Open))
+			continue
+		}
+		if st.Mode == spec.ContextModePolicy {
+			if st.Open > 0 {
+				lines = append(lines, fmt.Sprintf("! CTX E %s context-policy-open-work open=%d", ref, st.Open))
+			}
 			continue
 		}
 		if st.Open > 0 {
@@ -126,12 +135,12 @@ func contextCheckFindings(statuses []contextStatus) []string {
 type contextIn struct {
 	Op   string `json:"op" jsonschema:"set"`
 	Dir  string `json:"dir" jsonschema:"non-root context dir"`
-	Mode string `json:"mode" jsonschema:"logical|physical; physical or empty clears the declaration"`
+	Mode string `json:"mode" jsonschema:"logical|policy|physical; physical or empty clears the declaration"`
 }
 
 func (s *Server) context(in contextIn) (*mcp.CallToolResult, any, error) {
 	if in.Op != "set" {
-		return refuse("! ARG E - context op must be set\nshape: context {op*:set, dir*, mode*:logical|physical}\n")
+		return refuse("! ARG E - context op must be set\nshape: context {op*:set, dir*, mode*:logical|policy|physical}\n")
 	}
 	dir := strings.Trim(strings.TrimSpace(in.Dir), "/")
 	if dir == "" || dir == "." {
@@ -141,8 +150,8 @@ func (s *Server) context(in contextIn) (*mcp.CallToolResult, any, error) {
 	if mode == "physical" {
 		mode = ""
 	}
-	if mode != "" && mode != spec.ContextModeLogical {
-		return refuse("! ARG E - context mode must be logical|physical\nshape: context {op*:set, dir*, mode*:logical|physical}\n")
+	if mode != "" && mode != spec.ContextModeLogical && mode != spec.ContextModePolicy {
+		return refuse("! ARG E - context mode must be logical|policy|physical\nshape: context {op*:set, dir*, mode*:logical|policy|physical}\n")
 	}
 
 	c, err := spec.Load(s.ws.Dir)
@@ -172,11 +181,19 @@ func (s *Server) context(in contextIn) (*mcp.CallToolResult, any, error) {
 			return refuse(fmt.Sprintf("! CTX E %s context-logical-unbound-rule rules=%s\n", dir, strings.Join(st.Unbound, ",")))
 		}
 	}
+	if mode == spec.ContextModePolicy {
+		if st.Class != contextRecordsOnlyLive {
+			return refuse(fmt.Sprintf("! CTX E %s context-policy-stale class=%s\n", dir, st.Class))
+		}
+		if st.Open > 0 {
+			return refuse(fmt.Sprintf("! CTX E %s context-policy-open-work open=%d\n", dir, st.Open))
+		}
+	}
 	if _, hasSpec := c.File(dir); !hasSpec {
 		if mode == "" {
 			return text(fmt.Sprintf("ok context %s mode=- class=%s\n", dir, st.Class))
 		}
-		return refuse(fmt.Sprintf("! CTX E %s logical context requires spec.md\n", dir))
+		return refuse(fmt.Sprintf("! CTX E %s %s context requires spec.md\n", dir, mode))
 	}
 	if err := spec.SetContextMode(s.ws, dir, mode); err != nil {
 		return nil, nil, err

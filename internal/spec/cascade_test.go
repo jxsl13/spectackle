@@ -294,6 +294,7 @@ func TestContextModeFrontMatter(t *testing.T) {
 	}{
 		{name: "absent"},
 		{name: "logical", mode: "logical", want: ContextModeLogical},
+		{name: "policy", mode: "policy", want: ContextModePolicy},
 		{name: "invalid", mode: "detached", wantErr: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

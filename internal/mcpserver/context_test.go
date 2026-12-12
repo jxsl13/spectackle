@@ -171,6 +171,67 @@ func TestContextLogicalRefusalsAndTypedFindings(t *testing.T) {
 	})
 }
 
+func TestContextPolicy(t *testing.T) {
+	addRule := func(t *testing.T, sess *mcp.ClientSession, dir string) {
+		callText(t, sess, "rule", map[string]any{
+			"op": "add", "dir": dir, "stem": "POL", "pattern": "U",
+			"system": "repo policy", "response": "return code 0",
+		})
+	}
+
+	t.Run("live unbound passes", func(t *testing.T) {
+		sess := connectRoot(t, t.TempDir())
+		addRule(t, sess, "ctx")
+		if check := callText(t, sess, "check", map[string]any{}); !strings.Contains(check, "mode=policy (repository-wide contracts)") {
+			t.Fatalf("undeclared remedy text missing:\n%s", check)
+		}
+		res, out := contextCall(t, sess, map[string]any{"op": "set", "dir": "ctx", "mode": "policy"})
+		if res.IsError || !strings.Contains(out, "mode=policy class=records-only-live") {
+			t.Fatalf("policy set = isError=%v out=%q", res.IsError, out)
+		}
+		if check := callText(t, sess, "check", map[string]any{}); strings.Contains(check, "! CTX") {
+			t.Fatalf("policy context failed check:\n%s", check)
+		}
+		if state := callText(t, sess, "state", map[string]any{}); !strings.Contains(state, "cx ctx class=records-only-live mode=policy rules=1 open=0 unbound=1") {
+			t.Fatalf("policy state missing:\n%s", state)
+		}
+	})
+
+	t.Run("open work", func(t *testing.T) {
+		root := t.TempDir()
+		sess := connectRoot(t, root)
+		addRule(t, sess, "ctx")
+		callText(t, sess, "draft", map[string]any{"kind": "task", "title": "open context work", "dir": "ctx"})
+		res, out := contextCall(t, sess, map[string]any{"op": "set", "dir": "ctx", "mode": "policy"})
+		if !res.IsError || !strings.Contains(out, "context-policy-open-work open=1") {
+			t.Fatalf("open-work policy set = isError=%v out=%q", res.IsError, out)
+		}
+		if err := spec.SetContextMode(workspace.Root{Dir: root}, "ctx", spec.ContextModePolicy); err != nil {
+			t.Fatal(err)
+		}
+		if check := callText(t, sess, "check", map[string]any{}); !strings.Contains(check, "context-policy-open-work open=1") {
+			t.Fatalf("typed open-work finding missing:\n%s", check)
+		}
+	})
+
+	t.Run("physical is stale", func(t *testing.T) {
+		root := t.TempDir()
+		writeFile(t, root, "phys/main.go", "package phys\n")
+		sess := connectRoot(t, root)
+		addRule(t, sess, "phys")
+		res, out := contextCall(t, sess, map[string]any{"op": "set", "dir": "phys", "mode": "policy"})
+		if !res.IsError || !strings.Contains(out, "context-policy-stale class=physical") {
+			t.Fatalf("physical policy set = isError=%v out=%q", res.IsError, out)
+		}
+		if err := spec.SetContextMode(workspace.Root{Dir: root}, "phys", spec.ContextModePolicy); err != nil {
+			t.Fatal(err)
+		}
+		if check := callText(t, sess, "check", map[string]any{}); !strings.Contains(check, "CTX W phys context-policy-stale class=physical") {
+			t.Fatalf("stale warning missing:\n%s", check)
+		}
+	})
+}
+
 func splitSpecBody(t *testing.T, raw []byte) (string, string) {
 	t.Helper()
 	s := string(raw)
