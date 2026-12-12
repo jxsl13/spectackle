@@ -182,3 +182,8 @@ Rationale: Issue 288: an omitted applies keeps anchors, an empty one must clear 
 WHEN rule op=retire names an ID absent from the cascade, the rule tool SHALL remove every anchors.tsv row of that ID before answering.
 
 Rationale: Issue 288: orphan anchors of an already-retired rule had no API cleanup path.
+
+## VALIDATE-DIFF-001 {applies: go:mcpserver.Server.itemDiff}
+WHEN neither a spectackle merge nor a citing commit exists for the item, the validate SHALL attribute the branch range since the primary merge-base plus the working-tree diff and list every source tried in the #diff block.
+
+Rationale: Issue 281: linked-worktree implementations rendered source none.
