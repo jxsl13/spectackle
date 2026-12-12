@@ -752,6 +752,7 @@ kind: task
 state: draft
 created: 2026-12-12
 parent: P-01M9NTXZ4SFWZSYRAC3M4ZBMNJ
+grilled: 2026-12-12 open=0
 targets: go:coord.DB.Deregister, go:mcpserver.Server.Close, go:mcpserver.Server.lease
 
 Goal
