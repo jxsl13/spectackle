@@ -640,6 +640,7 @@ Run state scoped to cmd/spectackle, check the whole workspace, and run go test .
 kind: proposal
 state: draft
 created: 2026-12-12
+grilled: 2026-12-12 open=1
 targets: go:mcpserver.Server.ruleEdit, go:mcpserver.Server.ruleRetire, go:mcpserver.Server.check, go:mcpserver.Server.itemDiff, go:coord.DB.Deregister, go:drift.Load, go:ears.LintSentence, go:mcpserver.Server.decideAsk, go:mcpserver.Server.context, go:mcpserver.BuildGraph, go:wt.git
 
 Problem
