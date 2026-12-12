@@ -1542,8 +1542,21 @@ func (s *Server) ruleAdd(in ruleIn, c *spec.Cascade) (*mcp.CallToolResult, any, 
 			return res, out, err
 		}
 	}
+	// Canonicalize the stem before minting: the ID grammar is upper-case, so a
+	// lower-case stem used to write an ID that check then rejected (E005).
+	stem := in.Stem
+	canon := ""
+	if t := strings.TrimSpace(stem); t != strings.ToUpper(t) {
+		canon = strings.ToUpper(t)
+		stem = canon
+	}
+	if st := strings.TrimSuffix(strings.TrimSpace(stem), "-"); st != "" {
+		if probe := st + "-000"; !ears.ValidRuleID(probe) {
+			return refuse(fmt.Sprintf("! ARG E - stem %s yields invalid rule ID %s (PREFIX-SEG-042 form)", in.Stem, probe))
+		}
+	}
 	res, err := spec.AddRule(s.ws, c, spec.AuthorReq{
-		Dir: in.Dir, Stem: in.Stem, Mint: s.ruleMinter(),
+		Dir: in.Dir, Stem: stem, Mint: s.ruleMinter(),
 		Sentence: sentence, Rationale: in.Rationale, Applies: in.Applies,
 	})
 	if err != nil {
@@ -1562,6 +1575,9 @@ func (s *Server) ruleAdd(in ruleIn, c *spec.Cascade) (*mcp.CallToolResult, any, 
 		dir = "."
 	}
 	fmt.Fprintf(&b, "ok %s %s%s\nr %s %s %s %s\n", res.ID, res.Path, s.rootSuffix(), res.ID, p, dir, sentence)
+	if canon != "" {
+		fmt.Fprintf(&b, "stem %s canonicalized to %s\n", strings.TrimSpace(in.Stem), canon)
+	}
 	s.journalRule("add", res.ID, sentence, in.Applies, in.Item, dirOf(in.Dir))
 	b.WriteString(s.stampAnchors(res.ID, sentence, in.Applies))
 	return text(b.String())
@@ -1669,7 +1685,9 @@ func (s *Server) ruleEdit(in ruleIn, c *spec.Cascade) (*mcp.CallToolResult, any,
 	// used to rewrite the rule unchanged and answer ok — a no-op reported
 	// as success that cost a worktree-batch judge a discovery round
 	// (B-01KYKQA6N1FDQ). Refuse teaching BOTH the slots and the baseline.
-	if sentence == "" && in.Rationale == "" && len(in.Applies) == 0 {
+	// applies:[] (present, empty) is an explicit clear; omitted is nil.
+	clearApplies := in.Applies != nil && len(in.Applies) == 0
+	if sentence == "" && in.Rationale == "" && len(in.Applies) == 0 && !clearApplies {
 		cur, ok := c.Rule(in.ID)
 		if !ok {
 			return refuse("! ARG E - unknown rule " + in.ID)
@@ -1701,7 +1719,15 @@ func (s *Server) ruleEdit(in ruleIn, c *spec.Cascade) (*mcp.CallToolResult, any,
 	// empty list (see its own guard) — so widening the condition is
 	// behavior-identical on the stamp leg and additionally catches an
 	// explicit `"applies":[]`, which took the silent path before.
-	if len(in.Applies) > 0 {
+	if clearApplies {
+		anchors, _ := drift.Load(s.ws)
+		if reconciled := drift.Reconcile(anchors, in.ID, nil); len(reconciled) != len(anchors) {
+			if err := drift.Save(s.ws, reconciled); err != nil {
+				return nil, nil, err
+			}
+			fmt.Fprintf(&b, "removed %d anchor(s) for %s\n", len(anchors)-len(reconciled), in.ID)
+		}
+	} else if len(in.Applies) > 0 {
 		b.WriteString(s.stampAnchors(in.ID, sentence, in.Applies))
 	} else {
 		b.WriteString(s.staleAnchorNotice(in.ID, sentence))
@@ -1759,6 +1785,16 @@ func (s *Server) ruleRetire(in ruleIn, c *spec.Cascade) (*mcp.CallToolResult, an
 	}
 	old, _ := c.Rule(in.ID)
 	file, err := spec.RetireRule(s.ws, c, in.ID)
+	if errors.Is(err, spec.ErrUnknownRule) {
+		// Already retired (or never existed): still drop leftover anchor rows.
+		anchors, _ := drift.Load(s.ws)
+		if reconciled := drift.Reconcile(anchors, in.ID, nil); len(reconciled) != len(anchors) {
+			if err := drift.Save(s.ws, reconciled); err != nil {
+				return nil, nil, err
+			}
+			return text(fmt.Sprintf("ok removed %d orphan anchor(s) for retired rule %s", len(anchors)-len(reconciled), in.ID))
+		}
+	}
 	if err != nil {
 		return refuse("! ARG E - " + err.Error())
 	}
@@ -2448,13 +2484,14 @@ func (s *Server) check(in checkIn) (*mcp.CallToolResult, any, error) {
 			// ID never resolves, so folding it into the benign `ok N anchors
 			// pending` line hid a permanent defect behind a transient-looking
 			// count. NAMING THE CLEARING PATH IS PART OF THE FINDING: an
-			// emptied applies is refused by ruleEdit, so re-editing applies to
+			// emptied applies is refused by ruleEdit unless it is an explicit
+			// applies=[] clear, so re-editing applies to
 			// the CORRECT node is the only measured escape — an E finding with
 			// no stated remedy would redden this repository's own exact-shape
 			// CI gate permanently over a typo.
 			unresolvable++
 			lines = append(lines, fmt.Sprintf(
-				"! ANCHOR E %s %s unresolvable — not a node ID (go:pkg.Symbol); fix with rule op=edit id=%s applies=[\"<correct node>\"]",
+				"! ANCHOR E %s %s unresolvable — not a node ID (go:pkg.Symbol); fix with rule op=edit id=%s applies=[\"<correct node>\"] (or applies=[] to clear)",
 				r.Anchor.Rule, r.Anchor.Node, r.Anchor.Rule))
 		case drift.Bound:
 			// The pending wait ended: the node is in the graph now, so write

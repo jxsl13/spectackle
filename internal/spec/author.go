@@ -2,6 +2,7 @@ package spec
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -238,12 +239,15 @@ func ruleBlockLines(id, sentence, rationale string, applies []string) []string {
 	return append(b, "")
 }
 
+// ErrUnknownRule is returned (wrapped) when a rule ID is not in the cascade.
+var ErrUnknownRule = errors.New("spec: unknown rule")
+
 // RetireRule deletes a rule block from its spec bundle; the full text
 // survives in the journal (written by the caller). Returns the file path.
 func RetireRule(ws workspace.Root, c *Cascade, id string) (string, error) {
 	r, ok := c.Rule(id)
 	if !ok {
-		return "", fmt.Errorf("spec: unknown rule %s", id)
+		return "", fmt.Errorf("%w %s", ErrUnknownRule, id)
 	}
 	abs := filepath.Join(ws.Dir, filepath.FromSlash(r.File))
 	err := withSpecLock(ws, ctxFromSpecRel(r.File), func() error {

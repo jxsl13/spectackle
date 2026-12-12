@@ -242,10 +242,25 @@ func applyRule(main workspace.Root, c *spec.Cascade, e journal.Event, cd *coord.
 			id = to
 		}
 		if _, ok := c.Rule(id); !ok {
-			return nil // already gone — idempotent
+			// already gone — idempotent, but leftover anchor rows still go
+			return dropAnchors(main, id)
 		}
-		_, err := spec.RetireRule(main, c, id)
+		if _, err := spec.RetireRule(main, c, id); err != nil {
+			return err
+		}
+		return dropAnchors(main, id)
+	}
+	return nil
+}
+
+// dropAnchors reconciles every anchor row of rule away.
+func dropAnchors(main workspace.Root, rule string) error {
+	anchors, err := drift.Load(main)
+	if err != nil {
 		return err
+	}
+	if kept := drift.Reconcile(anchors, rule, nil); len(kept) != len(anchors) {
+		return drift.Save(main, kept)
 	}
 	return nil
 }
@@ -253,6 +268,14 @@ func applyRule(main workspace.Root, c *spec.Cascade, e journal.Event, cd *coord.
 func stampAnchors(main workspace.Root, g graph.Graph, rule, text string, applies []string) error {
 	if len(applies) == 0 {
 		return nil
+	}
+	// Never anchor a rule the PRIMARY cascade no longer carries (retired
+	// there, or retired later in this replay): that would resurrect rows
+	// for a rule that does not exist.
+	if pc, err := spec.Load(main.Dir); err == nil {
+		if _, ok := pc.Rule(rule); !ok {
+			return dropAnchors(main, rule)
+		}
 	}
 	anchors, err := drift.Load(main)
 	if err != nil {
