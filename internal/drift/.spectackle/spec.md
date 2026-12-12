@@ -20,3 +20,8 @@ Rationale: Classify compares File and Start only. RSV-001 currently records reso
 IF the symbol graph has not been rebuilt since the classified file last changed on disk, THEN the drift classifier SHALL report the anchor as `pending` instead of computing a `SpanHash` from stale `Line` values.
 
 Rationale: Under the resident -http server the graph is rebuilt only at startup. Hashing a fresh file at stale line numbers produced two false evolved verdicts on go:main.main, each auto-healed, each asserting a review that never happened.
+
+## DRF-LOAD-001 {applies: go:drift.Load}
+WHEN anchors.tsv contains a git conflict marker or a row without 6 tab-separated fields, the drift.LoadDiag SHALL return that row with its 1-based line number and reason.
+
+Rationale: Issue 285: Load skipped malformed rows silently, so merge markers passed check.
