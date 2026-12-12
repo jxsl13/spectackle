@@ -635,3 +635,43 @@ Required changes
 
 Verification
 Run state scoped to cmd/spectackle, check the whole workspace, and run go test ./...
+
+## P-01M9NTXZ4SFWZSYRAC3M4ZBMNJ fix the seventeen open v0.10.0 owner issues: toolchain, git env, leases, anchors, validation, lint, contexts
+kind: proposal
+state: draft
+created: 2026-12-12
+targets: go:mcpserver.Server.ruleEdit, go:mcpserver.Server.ruleRetire, go:mcpserver.Server.check, go:mcpserver.Server.itemDiff, go:coord.DB.Deregister, go:drift.Load, go:ears.LintSentence, go:mcpserver.Server.decideAsk, go:mcpserver.Server.context, go:mcpserver.BuildGraph, go:wt.git
+
+Problem
+Seventeen open owner-filed issues (273, 274, 279, 280, 282, 207, 287, 288, 286, 285, 278, 284, 283, 281, 277, 275, 223) report defects in v0.10.0. Five are one defect: release binaries are built by the go.mod floor toolchain (go1.25), and go/types refuses any module whose go directive exceeds the compiler that built spectackle, so the typed-call pass silently degrades to syntactic edges for Go 1.26+ repositories.
+
+Isolated causes (reproduced on HEAD = v0.10.0 unless stated)
+- 207 core.bare=true: the pre-push hook runs spectackle verify, which runs verify commands (go test) with GIT_DIR/GIT_WORK_TREE/GIT_INDEX_FILE inherited from git push. Test fixtures run git init / git config in temp dirs; with GIT_DIR set, git init reinitializes the MAIN repository as bare and git config writes user.name=spectackle-test into it. No production code writes core.bare.
+- 287 lease vanishes: Server.Close calls coord.DB.Deregister, which deletes the agent's leases and registry row; every headless call process exits, so an explicit SPECTACKLE_AGENT loses its claim at process exit. liveLeases also JOINs agents, so a deleted agent row hides any surviving lease.
+- 288 orphan anchor: ruleEdit reconciles anchors only when len(applies)>0, so applies:[] cannot clear; ruleRetire calls spec.RetireRule first and returns spec: unknown rule before drift.Reconcile; check treats class Stale as report-only even with fix:true; replay (internal/replay stampAnchors) re-stamps anchors from a worktree's rule events without checking that the rule is still live on the primary.
+- 286 healed spans: check's drift.Evolved arm rewrites only CHash, keeping File/Start/End, while NewHash was computed over the current node span.
+- 285 conflict markers: drift.Load silently skips any row whose tab split is not 6 fields, so git conflict markers and malformed rows are invisible to check; Save writes duplicate (rule,node) rows verbatim.
+- 278 lowercase stem: rule add composes the ID from the raw stem; ears reRuleID requires uppercase, so the write succeeds and check then fails E005.
+- 275 W001: reproduced only when the rule sentence is hard-wrapped across lines in spec.md: the linter receives only the first physical line, so a response clause that continues on the next line names nothing verifiable. The single-line shape from the report does not warn on HEAD.
+- 283 stale verdict: validateHash hashes the attributed diff text, whose shape differs between pre-submit (git show of citing commits, with commit headers and .spectackle journal hunks) and post-submit (git diff of the merge commit), so the verdict goes stale through metadata alone.
+- 281 source none: itemDiff only knows merge commits of spectackle/<id> and commits whose subject cites the short ID; ordinary commits on a linked-worktree branch and uncommitted changes are never considered, and the absence line does not state what was tried.
+- 277 VAC: vacuousTestLines flags every range without a length guard, including Go 1.22 integer ranges over a positive constant.
+- 284 global contracts: records-only bundles of repository-wide policy contracts have no valid context mode: logical requires every live rule to resolve a symbol anchor. check exits 0 with E records and carries no aggregate count.
+- 223 decide newline: already refused before minting on HEAD (no orphan), but the refusal names title instead of question and multi-line questions carrying context are a natural input.
+
+Decisions
+- Toolchain: release builds use the latest stable Go (setup-go go-version stable, check-latest) independent of the go.mod floor; the floor stays go 1.25.0 so source builds keep working. Before the typed load, compare the target module go directive with runtime.Version(); when the module needs a newer language, skip the typed pass with one actionable cause naming both versions and the rebuild command instead of hundreds of per-package errors. Rejected: an external go/types driver (no such mechanism; go/types support is compiled in); bumping go.mod floor to 1.27 (forces every contributor toolchain download, does not by itself change release builds).
+- Git env: every git subprocess spawned by spectackle and every verify/gate command runs with repository-locating GIT_* variables removed. Rejected: a post-hoc core.bare repair (masks the cause, still corrupts user.name).
+- Leases: an explicit SPECTACKLE_AGENT identity keeps its leases and registry row across process exit; expiry stays with lease TTL and the agent-TTL sweep. Generated (anonymous) identities keep today's clean Deregister because nothing can ever reattach to them.
+- Rule/anchor integrity: applies present-but-empty clears every anchor; retire of an unknown rule still reconciles orphan anchors for that ID; check fix:true removes Stale rows (rule absent); replay never stamps anchors for a rule not live on the primary; Evolved heal refreshes File/Start/End from the same node used for NewHash; Load reports malformed rows and conflict markers as an E finding with the regeneration path; Save deduplicates identical (rule,node) rows; rule add uppercases the stem and refuses a stem that still violates the ID grammar before writing.
+- Check observability: check ends with one aggregate line counting E and W findings so callers need not page and grep; the call subcommand already exits nonzero on refusals, and check E findings are a report, not a refusal, so exit code semantics stay unchanged. Rejected: nonzero exit for E findings (breaks every script that pages check today).
+- Validation: the freshness hash covers a normalized diff (no .spectackle paths, no commit header or index lines); itemDiff falls back to the branch range against the primary branch merge-base and then to the working-tree diff, and an absence line lists every source tried.
+- VAC: integer-range over a constant expression evaluating to a positive integer is proven nonempty; every other range keeps today's analysis.
+- Global contracts: add context-mode policy, valid only on a records-only-live context with no open work; its live rules are repository-wide policy that need no symbol anchor; state and check report it explicitly; cascade behavior is unchanged. Rejected: relocation to root (larger lossless-move operation, broadens cascade, deferred); dummy bindings (falsifies applicability).
+- decide: a multi-line question is accepted; the first line becomes the ADR title and the remaining lines are folded into context; a blank line inside is collapsed; refusals name the question field.
+
+Partition (one task each, disjoint primary scope)
+1 toolchain + typed-pass diagnostic; 2 git env isolation; 3 lease persistence; 4 rule tool and replay integrity; 5 drift, anchors and check aggregate; 6 validate diff, hash and VAC; 7 ears wrapped sentence; 8 context policy mode; 9 decide multi-line question.
+
+Verification
+go build ./... && go vet ./... && go test ./... green; make lint-specs; spectackle check on this repository shows no new findings; each task adds regression tests reproducing its issue sequence.
