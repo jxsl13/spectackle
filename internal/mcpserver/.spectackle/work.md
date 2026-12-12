@@ -50,3 +50,34 @@ Verification
 go test ./internal/mcpserver
 go test ./...
 go vet ./...
+
+## T-01M9NV1E6KE3B80VDSNPMHW1H1 validate diff discovery covers linked-worktree branches and uncommitted work, and its freshness hash ignores lifecycle metadata; VAC proves constant integer ranges nonempty
+kind: task
+state: draft
+created: 2026-12-12
+parent: P-01M9NTXZ4SFWZSYRAC3M4ZBMNJ
+targets: go:mcpserver.Server.itemDiff, go:mcpserver.validateHash, go:mcpserver.vacuousTestLines, go:mcpserver.hasLenGuard
+
+Goal
+A verdict stays fresh through its own journal commit and work op=submit; validate finds the implementation diff in an explicit linked-worktree root; ranging over a positive integer constant is not vacuous (issues 283, 281, 277).
+
+Changes (all in internal/mcpserver/validate.go)
+1. Normalized hash: validateHash (line ~175) hashes diffHash(diff). Introduce normalizeDiff(diff string) string that drops whole file sections whose path contains /.spectackle/ or starts with .spectackle/, drops lines starting with commit , index , and the [diff truncated] marker, and then, when the same file appears in several sections (several commits), keeps the sections in order (do not try to squash). Use the normalized text for diffHash inside validateHash and anywhere freshness is compared (grep diffHash and validateHash; latestValidateLine ~line 1040-1070). Keep the rendered diff unnormalized except that .spectackle sections are omitted from computed findings as well.
+2. itemDiff (line ~57) fallbacks after merge and citing commits: (a) branch range: if HEAD's branch is not the primary branch, diff merge-base(HEAD, <primary>)..HEAD where primary is the main checkout's current branch (wt.CommonRoot gives the main root; git -C main rev-parse --abbrev-ref HEAD) or origin/HEAD; exclude records-only commits the same way citing() does (subjects starting spectackle(). (b) working tree: git diff HEAD (staged+unstaged) when non-empty. Source strings: branch <name> since merge-base <short>, working tree (uncommitted). Combine (a) and (b) when both exist. (c) When nothing is found, return source none (tried: merge of spectackle/<id>, commits citing <id>, branch range <range or n/a>, working tree) so the #diff block states what was attempted. Find where source none renders (grep d source in validate.go) and keep the absent line.
+3. VAC (vacuousTestLines ~line 493 and the range check ~line 670): before flagging a range, if rng.X is a constant integer expression greater than zero, treat it as nonempty. Implement constIntPositive(expr ast.Expr, consts map[string]constant.Value) using go/constant over BasicLit INT, ParenExpr, UnaryExpr (+,-), BinaryExpr (+,-,*,/,<<) and identifiers bound by const declarations in the same file (collect from file decls and the enclosing function body). Only for range statements with no Key/Value restriction difference: Go 1.22 range over int. Zero, negative, variables, slices, maps, strings, channels, calls and iterators keep current analysis.
+
+Tests (internal/mcpserver/validate_test.go)
+- normalizeDiff: git show style (commit header, index lines, .spectackle/journal.ndjson section) and git diff style of the same change hash equal.
+- End-to-end freshness: reuse the existing validate verdict tests' fixture; record verdict, commit a journal-only change, merge via the existing submit helper if present (grep work op=submit tests), validate state is not stale.
+- itemDiff on a linked worktree (git worktree add) with a plain commit not citing the id -> source branch ...; with only unstaged edits -> working tree; nothing -> none (tried: ...).
+- VAC table: range 100, range (2*50), const n = 3 then range n -> no finding; range 0, range -1, range k (var), range s (slice) -> finding unchanged.
+
+Scope boundaries
+Only internal/mcpserver/validate.go and validate_test.go. Do not touch the Env line another task adds to itemDiff's git closure (if you see cmd.Env = wt.CleanGitEnv(...), keep it).
+Lease paths: internal/mcpserver/validate.go, internal/mcpserver/validate_test.go
+
+Verification
+go build ./... && go vet ./... && go test ./... (whole suite must stay green; report pre-existing flakes separately)
+
+Protocol
+Run as an implementer with SPECTACKLE_AGENT=<your implementer name>, driving the server headlessly (bin/spectackle call -root <root> NAME JSON; build with make build). 1) work op=start item=<this task> from the primary checkout; it returns a worktree root: edit, build and test ONLY there. 2) lease op=claim item=<this task> paths=<Lease paths below>; on conflict stop and report. 3) Implement, add the tests, run Verification until green. 4) Commit in the worktree with subject "spectackle <short task id>: <summary>". 5) work op=submit item=<this task>. 6) lease op=release. Never move items, never edit .spectackle files by hand, never touch files outside Scope. Report the final commit SHA, test output summary and anything left undone.
