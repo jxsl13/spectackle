@@ -192,3 +192,8 @@ Rationale: Issue 281: linked-worktree implementations rendered source none.
 WHILE a records-only-live context declares context-mode policy, the check SHALL report 0 context-logical-unbound-rule findings for that context.
 
 Rationale: Issue 284: repository-wide policy bundles had no valid mode; logical demands symbol anchors they cannot have.
+
+## TYPED-VERSION-001 {applies: go:mcpserver.BuildGraph}
+IF the indexed module go directive is newer than runtime.Version(), THEN the BuildGraph SHALL report exactly 1 typed-pass cause naming both Go versions and the rebuild command.
+
+Rationale: Issues 273/274/279/280/282: go/types caps language at the build toolchain; hundreds of per-package errors hid the single cause.
