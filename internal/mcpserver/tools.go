@@ -2346,9 +2346,17 @@ func (s *Server) check(in checkIn) (*mcp.CallToolResult, any, error) {
 	}
 	lines = append(lines, contextCheckFindings(statuses)...)
 	// drift
-	anchors, err := drift.Load(s.ws)
+	anchors, malformed, err := drift.LoadDiag(s.ws)
 	if err != nil {
 		return nil, nil, err
+	}
+	// Unparseable rows (merge-conflict markers, wrong field count) are
+	// reported and anchors.tsv is NOT rewritten below: a save would drop
+	// the very bytes the operator has to resolve.
+	for _, m := range malformed {
+		lines = append(lines, fmt.Sprintf(
+			"! ANCHOR E .spectackle/anchors.tsv:%d %s — resolve the merge, then run spectackle reindex and check fix:true to regenerate rows",
+			m.Line, m.Reason))
 	}
 
 	// orphan applies targets: a live rule declares {applies: node} but the
@@ -2511,11 +2519,31 @@ func (s *Server) check(in checkIn) (*mcp.CallToolResult, any, error) {
 			old := r.Anchor.CHash
 			a := r.Anchor
 			a.CHash = r.NewHash
-			anchors = drift.Upsert(anchors, a)
+			// NewHash was computed over the node's CURRENT span (the
+			// rebound node when hash-first re-resolution fired), so the
+			// span is refreshed with it: a healed hash on a stale span
+			// would fall out of step on the next check.
+			nodeID := r.Anchor.Node
+			if r.NewNode != "" {
+				nodeID = r.NewNode
+			}
+			if n, ok := s.g.Node(nodeID); ok {
+				end := n.EndLine
+				if end == 0 {
+					end = n.Line
+				}
+				a.Node = nodeID
+				a.File, a.Start, a.End = n.File, n.Line, end
+			}
+			if a.Node != r.Anchor.Node {
+				rebinds = append(rebinds, rebind{old: r.Anchor.Node, next: a})
+			} else {
+				anchors = drift.Upsert(anchors, a)
+			}
 			changed = true
 			healed++
 			lines = append(lines, fmt.Sprintf("d healed %s %s %s:%d-%d was=%s now=%s",
-				r.Anchor.Rule, r.Anchor.Node, r.Anchor.File, r.Anchor.Start, r.Anchor.End,
+				a.Rule, a.Node, a.File, a.Start, a.End,
 				short8(old), short8(r.NewHash)))
 			remember(r.Anchor.Rule)
 			rule, _ := c.Rule(r.Anchor.Rule)
@@ -2547,6 +2575,16 @@ func (s *Server) check(in checkIn) (*mcp.CallToolResult, any, error) {
 			remember(r.Anchor.Rule)
 		default: // Gone, Stale
 			d := fmt.Sprintf("d %s %s %s %s:%d-%d", r.Class, r.Anchor.Rule, r.Anchor.Node, r.Anchor.File, r.Anchor.Start, r.Anchor.End)
+			if r.Class == drift.Stale {
+				// the rule left the cascade: its row binds nothing
+				if in.Fix {
+					anchors = drift.Reconcile(anchors, r.Anchor.Rule, nil)
+					changed = true
+					d += " removed"
+				} else {
+					d += " — fix with check fix:true"
+				}
+			}
 			if in.Fix && r.Class == drift.Gone {
 				bp, err := s.backprop(c, r)
 				if err != nil {
@@ -2578,7 +2616,7 @@ func (s *Server) check(in checkIn) (*mcp.CallToolResult, any, error) {
 			anchors = drift.Upsert(anchors, rb.next)
 		}
 	}
-	if changed {
+	if changed && len(malformed) == 0 {
 		if err := drift.Save(s.ws, anchors); err != nil {
 			return nil, nil, err
 		}
@@ -2659,6 +2697,29 @@ func (s *Server) check(in checkIn) (*mcp.CallToolResult, any, error) {
 	// happens to be crossed (B-01KYRJ3WSCE14). With no advisories this renders
 	// byte-identically to the pre-fix early return: Render writes exactly one
 	// "\n" per line and only adds a `cur` trailer when truncation happened.
+	// #summary states check's own error/warning count, derived from the
+	// rendered `! CODE SEV ...` lines. It lands at the head of the first
+	// page only (after a leading `ok check` line, which stays first), so
+	// it can never be truncated off or repeated on continuation pages.
+	if in.Cur == "" {
+		errs, warns := 0, 0
+		for _, l := range lines {
+			if f := strings.Fields(l); len(f) >= 3 && f[0] == "!" {
+				switch f[2] {
+				case "E":
+					errs++
+				case "W":
+					warns++
+				}
+			}
+		}
+		sum := fmt.Sprintf("#summary errors=%d warnings=%d", errs, warns)
+		at := 0
+		if len(lines) > 0 && strings.HasPrefix(lines[0], "ok check ") {
+			at = 1
+		}
+		lines = append(lines[:at], append([]string{sum}, lines[at:]...)...)
+	}
 	lines = append(lines, advisories...)
 	kept, cur := budget.TruncateRecords(lines, budget.Resume(in.Cur), in.Budget)
 	return text(budget.Render(kept, cur))
