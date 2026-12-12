@@ -91,7 +91,10 @@ func TestDirtyOrphanRefusesAndPreserves(t *testing.T) {
 	// AND server, both heartbeat)
 	_ = sess.Close()
 	_ = srv2.Close()
-	time.Sleep(1500 * time.Millisecond)
+	// A named agent's Close heartbeats and keeps its leases (issue 287), and
+	// heartbeats are whole Unix seconds, so a 1s agent_ttl reads the holder
+	// alive for up to ~2s after Close: wait past that bound.
+	time.Sleep(2500 * time.Millisecond)
 	t.Setenv("SPECTACKLE_AGENT", "rotated-b")
 	rotated := connectRoot(t, root)
 	out := callText(t, rotated, "work", map[string]any{"op": "start", "item": id})
@@ -138,7 +141,7 @@ func TestHolderResumesUntouched(t *testing.T) {
 
 func TestCleanOrphanAdopts(t *testing.T) {
 	root, id := startWorkFixture(t)
-	time.Sleep(1500 * time.Millisecond)
+	time.Sleep(2500 * time.Millisecond) // past the whole-second agent_ttl bound, see above
 	_ = root
 	t.Setenv("SPECTACKLE_AGENT", "rotated-b")
 	rotated := connectRoot(t, root)
@@ -164,7 +167,7 @@ func TestStagedOrphanRefusesAndPreserves(t *testing.T) {
 	}
 	_ = sess.Close()
 	_ = srv.Close()
-	time.Sleep(1500 * time.Millisecond)
+	time.Sleep(2500 * time.Millisecond) // past the whole-second agent_ttl bound, see above
 	t.Setenv("SPECTACKLE_AGENT", "rotated-b")
 	rotated := connectRoot(t, root)
 	out := callText(t, rotated, "work", map[string]any{"op": "start", "item": id})
@@ -191,7 +194,7 @@ func TestUnreadableOrphanRefuses(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(wtRoot, ".git"), []byte("gitdir: /nonexistent\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(1500 * time.Millisecond)
+	time.Sleep(2500 * time.Millisecond) // past the whole-second agent_ttl bound, see above
 	t.Setenv("SPECTACKLE_AGENT", "rotated-b")
 	rotated := connectRoot(t, root)
 	out := callText(t, rotated, "work", map[string]any{"op": "start", "item": id})
@@ -216,7 +219,7 @@ func TestForeignDeadAbortRefusesAndPreserves(t *testing.T) {
 	}
 	_ = sess.Close()
 	_ = srv.Close()
-	time.Sleep(1500 * time.Millisecond)
+	time.Sleep(2500 * time.Millisecond) // past the whole-second agent_ttl bound, see above
 	t.Setenv("SPECTACKLE_AGENT", "rotated-b")
 	rotated := connectRoot(t, root)
 	out := callText(t, rotated, "work", map[string]any{"op": "abort", "item": id})
